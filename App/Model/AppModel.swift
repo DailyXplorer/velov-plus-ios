@@ -228,6 +228,10 @@ final class AppModel {
         toasts.show(message, action: action)
     }
 
+    func confirmToast(_ message: String) {
+        toasts.show(message, tone: .done)
+    }
+
     func showToast(_ failure: LocationFailure) {
         showToast(failure.message, action: failure.action)
     }

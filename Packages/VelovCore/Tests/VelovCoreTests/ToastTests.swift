@@ -25,4 +25,14 @@ final class ToastTests: XCTestCase {
         slot.show(LocationFailure.denied.message, action: LocationFailure.denied.action)
         XCTAssertEqual(slot.current?.action, .openSettings)
     }
+
+    func testAConfirmationHasItsOwnToneAndANoticeKeepsTheDefaultOne() {
+        var slot = ToastSlot()
+        XCTAssertEqual(slot.show("Réessayez dans un instant.").tone, .notice)
+        let done = slot.show(favoriteSaved("Bellecour", on: true), tone: .done)
+        XCTAssertEqual(slot.current, done)
+        XCTAssertEqual(done.tone, .done)
+        XCTAssertEqual(done.message, "La station Bellecour a été ajoutée à vos favoris.")
+        XCTAssertEqual(favoriteSaved("Bellecour", on: false), "La station Bellecour a été retirée de vos favoris.")
+    }
 }

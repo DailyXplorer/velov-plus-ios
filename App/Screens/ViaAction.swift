@@ -150,6 +150,7 @@ struct ViaSheet: View {
                     reviewing = false
                     selected = nil
                     query = ""
+                    model.confirmToast("15 minutes ont été ajoutées à votre trajet.")
                     dismiss()
                 } else if !outcome.isUncertain {
                     refused = outcome

@@ -321,6 +321,7 @@ struct ContactPage: View {
             }) {
                 ContactDialog(draft: draft, sent: {
                     message = ""; tripId = "none"; subject = Guesses.mailComplaintTypes[0]; draft = nil; sent = true
+                    model.confirmToast("Votre message a été envoyé au service client.")
                 }, writeAgain: writeAgain)
             }
     }

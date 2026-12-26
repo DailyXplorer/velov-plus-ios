@@ -76,7 +76,7 @@ struct PointsSkeleton: View {
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.bottom, Space.cards)
-            SettingRow(label: "Utilisation automatique", value: "Activée") { ConfirmToggle(label: "Utilisation automatique", on: true) {} }.skeleton()
+            SettingRow(label: "Utilisation automatique", value: "Activée", help: autoSpendHelp) { ConfirmToggle(label: "Utilisation automatique", on: true) {} }.skeleton()
             VStack(alignment: .leading, spacing: Space.label) {
                 Text("Inviter un ami").typo(.caps(.label))
                 Text("Échangez vos points contre un code à offrir à un ami.").typo(.body(.small))
@@ -106,6 +106,7 @@ struct PointsSkeleton: View {
 struct SettingRow<Control: View>: View {
     let label: String
     let value: String
+    var help: String?
     var surface = true
     @ViewBuilder let control: () -> Control
 
@@ -114,6 +115,7 @@ struct SettingRow<Control: View>: View {
             VStack(alignment: .leading, spacing: Space.label) {
                 Text(label).typo(.caps(.label)).foregroundStyle(Palette.inkSoft)
                 Text(value).typo(.title(.card)).foregroundStyle(Palette.ink)
+                if let help { Text(help).typo(.body(.small)).foregroundStyle(Palette.inkSoft).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 0)
             control()
@@ -147,7 +149,7 @@ struct MovementRow: View {
         HStack(spacing: Space.card) {
             VStack(alignment: .leading, spacing: Space.pair) {
                 Text(label).typo(.body(.small, medium: true)).foregroundStyle(Palette.ink).ghost(ghost)
-                Text(date).typo(.body(.micro)).foregroundStyle(Palette.inkSoft).ghost(ghost)
+                Text(date).typo(.body(.small)).foregroundStyle(Palette.inkSoft).ghost(ghost)
             }
             Spacer()
             Text(verbatim: amount).typo(.body(.lead, medium: true)).foregroundStyle(Palette.ink).ghost(ghost)
@@ -157,6 +159,8 @@ struct MovementRow: View {
     }
 }
 
+private let autoSpendHelp = "Vos points paient les minutes au-delà du temps gratuit."
+
 struct AutoSpendSetting: View {
     let value: Bool?
     @Environment(AppModel.self) private var model
@@ -164,7 +168,7 @@ struct AutoSpendSetting: View {
     @State private var next = false
 
     var body: some View {
-        SettingRow(label: "Utilisation automatique", value: value == nil ? Messages.missing : value! ? "Activée" : "Désactivée") {
+        SettingRow(label: "Utilisation automatique", value: value == nil ? Messages.missing : value! ? "Activée" : "Désactivée", help: autoSpendHelp) {
             if let value {
                 ConfirmToggle(label: "Utilisation automatique des points", on: value) { next = !value; asking = true }
             }

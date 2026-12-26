@@ -65,7 +65,7 @@ final class ChangedScreensUITests: XCTestCase {
     func testProfilePage() { capture("profilePage", "21-profile-page", until: "Modifier mes coordonnées") }
     func testToggleDialog() { capture("toggleDialog", "24-toggle-dialog", until: "Confirmer", wait: 5) }
     func testChoiceSheet() { capture("choiceSheet", "26-choice-sheet", until: "Pays", wait: 5) }
-    func testViaPick() { capture("viaPick", "27-via-pick", until: "Les plus proches", wait: 5) }
+    func testViaPick() { capture("viaPick", "27-via-pick", until: "Autour de moi", wait: 5) }
     func testViaChoices() { capture("viaChoices", "27b-via-choices", until: "Station pleine", wait: 6) }
     func testViaChosen() { capture("viaChosen", "27c-via-chosen", until: "Continuer", wait: 5) }
     func testViaReview() { capture("viaReview", "28-via-review", until: "Confirmer", wait: 5) }

@@ -219,7 +219,7 @@ struct SummaryCard<Value: View>: View {
                 value().foregroundStyle(Palette.white).lineLimit(1).minimumScaleFactor(0.5).padding(.top, Space.card)
                 Spacer(minLength: Space.titleToContent)
                 HStack(spacing: Space.pair) {
-                    Text(detail).typo(.body(.micro)).lineLimit(2, reservesSpace: reservesTwoLines).multilineTextAlignment(.leading)
+                    Text(detail).typo(.body(.small)).lineLimit(2, reservesSpace: reservesTwoLines).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     CircleArrow(style: .onCard, size: 24)
                 }

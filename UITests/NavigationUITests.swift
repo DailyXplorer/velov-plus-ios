@@ -39,13 +39,17 @@ final class NavigationUITests: XCTestCase {
     func testContactSwipesBackToAccount() { assertSwipeBack("contactPage", page: "Écrire au service client", parent: "Compte") }
     func testJournalSwipesBackToAccount() { assertSwipeBack("journalPage", page: "Journal technique", parent: "Compte") }
 
-    private func visible(_ app: XCUIApplication, _ predicate: NSPredicate, timeout: TimeInterval = 5) -> Bool {
+    private func shown(_ query: XCUIElementQuery, timeout: TimeInterval = 5) -> XCUIElement? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            if app.staticTexts.matching(predicate).allElementsBoundByIndex.contains(where: { $0.isHittable }) { return true }
+            if let element = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return element }
             Thread.sleep(forTimeInterval: 0.3)
         } while Date() < deadline
-        return false
+        return nil
+    }
+
+    private func visible(_ app: XCUIApplication, _ predicate: NSPredicate, timeout: TimeInterval = 5) -> Bool {
+        shown(app.staticTexts.matching(predicate), timeout: timeout) != nil
     }
 
     private func visible(_ app: XCUIApplication, _ label: String, timeout: TimeInterval = 5) -> Bool {
@@ -90,6 +94,9 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(title.exists, "an edge swipe does not close the dialog while sending")
         shot("held-while-sending")
         XCTAssertTrue(title.waitForNonExistence(timeout: 20), "the dialog closes itself once the booking is sent")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Le vélo 20449 vous est réservé pendant")), "a banner confirms the booking")
+        shot("booking-confirmed")
+        tap(app, "Fermer")
         XCTAssertTrue(visible(app, "Vélo 20449"), "the edge swipe did not pop the bike page behind the dialog")
     }
 
@@ -170,20 +177,37 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Explorer les stations"].waitForExistence(timeout: 30))
         for tab in ["Accueil", "Trajets", "Points", "Stations", "Compte"] {
             tap(app, tab)
-            let refresh = app.buttons["Actualiser"].firstMatch, out = app.buttons["Se déconnecter"].firstMatch
-            XCTAssertTrue(out.waitForExistence(timeout: 5) && out.isHittable, "Se déconnecter is at the top of \(tab)")
+            guard let refresh = shown(app.buttons.matching(identifier: "Actualiser")), let out = shown(app.buttons.matching(identifier: "Se déconnecter")) else {
+                XCTFail("Actualiser and Se déconnecter are at the top of \(tab)")
+                continue
+            }
             XCTAssertEqual(refresh.frame.midY, out.frame.midY, accuracy: 1, "both buttons share one row on \(tab)")
             XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Mis à jour à "), timeout: 5), "\(tab) says when it was read")
         }
     }
 
+    func testAFavouriteIsSavedInOneTap() {
+        let app = launch("stationSheet")
+        let add = app.buttons["Ajouter aux favoris"], remove = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(add.waitForExistence(timeout: 30) || remove.exists)
+        let (star, other) = add.exists ? (add, remove) : (remove, add)
+        star.tap()
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "vos favoris")), "a sentence confirms the change")
+        shot("favourite-saved")
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the star shows the new state")
+        XCTAssertFalse(app.buttons["Confirmer"].exists, "no question is asked")
+        other.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(star.waitForExistence(timeout: 10), "the page below the banner still answers")
+    }
+
     func testTheStationsStayOpenWithoutFavouriteNorBookingWhenTheAccountFails() {
         let app = launch("accountFailureStations")
-        XCTAssertTrue(app.buttons["Voir les vélos"].waitForExistence(timeout: 30), "a station still opens")
+        let bikes = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Voir les vélos")).firstMatch
+        XCTAssertTrue(bikes.waitForExistence(timeout: 30), "a station still opens")
         XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "Les stations restent disponibles."), timeout: 5), "the failure says what still works")
         XCTAssertTrue(app.buttons["Réessayer"].exists)
         XCTAssertFalse(app.buttons["Ajouter aux favoris"].exists || app.buttons["Retirer des favoris"].exists, "no favourite without the account")
-        app.buttons["Voir les vélos"].tap()
+        bikes.tap()
         let bike = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "20449")).firstMatch
         XCTAssertTrue(bike.waitForExistence(timeout: 10), "the bikes are listed")
         bike.tap()

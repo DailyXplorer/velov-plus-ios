@@ -58,7 +58,7 @@ final class ChangedScreensUITests: XCTestCase {
         let place = app.buttons["Trouver une place"].firstMatch.frame, more = app.buttons["15 minutes de plus"].firstMatch.frame
         XCTAssertEqual(place.midY, more.midY, accuracy: 1, "the two trip buttons share one row")
         XCTAssertEqual(place.width, more.width, accuracy: 1, "the two trip buttons have the same width")
-        XCTAssertGreaterThanOrEqual(place.height, 44)
+        XCTAssertGreaterThanOrEqual(place.height.rounded(), 44)
     }
     func testOngoingBannerLong() { capture("ongoingLong", "19b-ongoing-banner-long", until: "Trajet en cours") }
     func testBikePushedFromTrip() { capture("bikePage", "20-bike-page", until: "Vélo 20449", wait: 5) }

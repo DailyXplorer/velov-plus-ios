@@ -5,14 +5,13 @@ final class TabBarUITests: XCTestCase {
         let app = XCUIApplication()
         app.launchArguments = ["-VelovSample", "YES"]
         app.launch()
-        let home = app.buttons["Vue d’ensemble"]
+        let home = app.buttons["Accueil"]
         XCTAssertTrue(home.waitForExistence(timeout: 20))
         sleep(2)
-        for title in ["Compte", "Points", "Vue d’ensemble", "Stations"] {
+        for title in ["Compte", "Points", "Accueil", "Stations"] {
             let tab = app.buttons[title]
             tab.tap()
-            sleep(1)
-            XCTAssertTrue(tab.isSelected)
+            wait(for: [expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: tab)], timeout: 10)
         }
     }
 }

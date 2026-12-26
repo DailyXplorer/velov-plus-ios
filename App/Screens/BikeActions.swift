@@ -340,5 +340,6 @@ struct ReleaseSheet: View {
         .frame(width: size, height: size)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(left > 1 ? "Il reste \(left) secondes" : "Il reste \(left) seconde")
+        .accessibilityAddTraits([.isStaticText, .updatesFrequently])
     }
 }

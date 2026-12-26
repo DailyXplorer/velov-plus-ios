@@ -26,6 +26,8 @@ final class ChangedScreensUITests: XCTestCase {
     func testStationCardLong() { capture("stationSheetLong", "04b-stations-sheet-long", until: "Part-Dieu Villette") }
     func testBikeList() { capture("bikeList", "05-bike-list", until: "Actualiser les vélos") }
     func testBikePage() { capture("bikeSheet", "06-bike-sheet", until: "Vélo 20449") }
+    func testAvoidedBikes() { capture("bikeAvoidList", "05b-bike-list-avoid", until: "Actualiser les vélos") }
+    func testAvoidedBike() { capture("bikeAvoid", "06b-bike-avoid", until: "À éviter") }
     func testPoints() { capture("points", "07-points", until: "Solde") }
     func testBookingBanner() { capture("bookingBanner", "09-booking-banner", until: "Vélo réservé") }
     func testBookingOnStations() { capture("bookingStations", "09b-booking-stations", until: "Déverrouiller", wait: 5) }

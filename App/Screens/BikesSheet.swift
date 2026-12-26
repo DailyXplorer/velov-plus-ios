@@ -75,7 +75,7 @@ struct BikesSheet: View {
         .velovSheet(.large, closeDisabled: model.operations.sending)
         .task {
             await load()
-            if model.snapshot?.pushesBike == true, let first = assessed?.first { path = [BikeRoute(number: first.bike.number, station: station)] }
+            if model.snapshot?.pushesBike == true, let first = model.snapshot == .bikeAvoid ? assessed?.last : assessed?.first { path = [BikeRoute(number: first.bike.number, station: station)] }
             if model.snapshot == .bikePush, let first = assessed?.first {
                 try? await Task.sleep(for: .seconds(4))
                 path = [BikeRoute(number: first.bike.number, station: station)]
@@ -111,18 +111,18 @@ struct BikeRow: View {
 
     var body: some View {
         let bike = item.bike
-        BikeRowLayout(number: "\(bike.number)", stand: bike.standNumber.map { "Borne \($0)" } ?? "Borne non renseignée",
-                      reserved: bike.isReserved || mine, recommended: item.verdict == .recommended, electrical: bike.type == .electrical, ghost: false) {
+        BikeRowLayout(number: "\(bike.number)", stand: bike.standNumber.map { "Borne \($0)" } ?? "Borne inconnue",
+                      reserved: bike.isReserved || mine, recommended: item.verdict == .recommended,
+                      warning: item.verdict == .avoid && !bike.isReserved ? item.reasons.first : nil, electrical: bike.type == .electrical, ghost: false) {
             VStack(alignment: .trailing, spacing: Space.pair) {
                 if let rating = bike.rating {
-                    HStack(spacing: Space.pair) { Icon(.star, .fill, size: 16).foregroundStyle(item.verdict == .avoid ? Palette.inkSoft : Palette.red); Text(outOfFive(rating.value)) }
+                    HStack(spacing: Space.pair) { Icon(.star, .fill, size: 16).foregroundStyle(Palette.red); Text(outOfFive(rating.value)) }
                 }
                 if let battery = bike.batteryPercent { BatteryLevel(percent: battery) }
             }
             .typo(.body(.small))
             .foregroundStyle(Palette.ink)
         }
-        .opacity(item.verdict == .avoid ? 0.6 : 1)
         .accessibilityElement(children: .combine)
         .accessibilityHint(item.verdict == .avoid ? "À éviter" : "")
     }
@@ -133,11 +133,29 @@ struct BikeRowLayout<Facts: View>: View {
     let stand: String
     let reserved: Bool
     let recommended: Bool
+    var warning: String?
     let electrical: Bool
     let ghost: Bool
     @ViewBuilder let facts: () -> Facts
 
     var body: some View {
+        VStack(alignment: .leading, spacing: Space.label) {
+            main
+            if let warning {
+                HStack(alignment: .firstTextBaseline, spacing: Space.label) {
+                    Icon(.warning, .bold, size: 14).alignmentGuide(.firstTextBaseline) { $0[.bottom] - 2 }.accessibilityHidden(true)
+                    Text(warning).fixedSize(horizontal: false, vertical: true)
+                }
+                .typo(.body(.small)).foregroundStyle(Palette.formError)
+                .padding(.leading, 36 + Space.cards)
+            }
+        }
+        .padding(.vertical, Space.row)
+        .frame(minHeight: 76)
+        .contentShape(Rectangle())
+    }
+
+    private var main: some View {
         HStack(spacing: Space.cards) {
             if ghost { Color.clear.frame(width: 36, height: 36).skeleton(Radius.capsule) } else { TripIcon(electrical: electrical, size: 36) }
             VStack(alignment: .leading, spacing: 0) {
@@ -158,9 +176,6 @@ struct BikeRowLayout<Facts: View>: View {
             facts()
             if ghost { Color.clear.frame(width: 16) } else { Icon(.caretRight, .light, size: 16).foregroundStyle(Palette.inkSoft) }
         }
-        .padding(.vertical, Space.row)
-        .frame(minHeight: 76)
-        .contentShape(Rectangle())
     }
 }
 
@@ -225,6 +240,24 @@ struct VerdictMark: View {
                 .background(Circle().fill(recommended ? Palette.red : Palette.mist))
                 .accessibilityLabel(recommended ? "Recommandé" : "À éviter")
         }
+    }
+}
+
+struct AvoidNote: View {
+    let reasons: [String]
+    var body: some View {
+        HStack(alignment: .top, spacing: Space.label) {
+            Icon(.warning, .bold, size: 17).foregroundStyle(Palette.formError).padding(.top, 2).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: Space.pair) {
+                Text("À éviter").typo(.body(.base, medium: true))
+                ForEach(reasons, id: \.self) { Text(verbatim: "\($0).").typo(.body(.base)) }
+            }
+            .foregroundStyle(Palette.ink)
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .card(.ringed, compact: true)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -299,13 +332,19 @@ struct BikeDetail: View {
             Spacer()
             if bike.isReserved && !mine { OutlinePill(text: "Réservé") }
         }
-        if bike.status != "AVAILABLE" {
-            Text(bike.statusLabel ?? "Statut inconnu").typo(.body(.base)).foregroundStyle(Palette.inkSoft).padding(.top, Space.titleToContent)
+        if let status = bike.status == nil ? "L’état de ce vélo n’est pas connu." : mine && bike.status != "AVAILABLE" ? bike.statusLabel : nil {
+            Text(status).typo(.body(.base)).foregroundStyle(Palette.inkSoft).padding(.top, Space.titleToContent)
         }
+        if item.verdict == .avoid, !mine { AvoidNote(reasons: item.reasons).padding(.top, Space.titleToContent) }
         if let station = route.station, bike.status == "AVAILABLE", bike.standNumber != nil, !bike.isReserved || mine {
             if model.isGuest { signIn } else { actions(bike, station: station, mine: mine) }
         }
         VStack(spacing: 0) {
+            if route.station != nil {
+                DetailRow(label: "Borne") {
+                    if let stand = bike.standNumber { Text(verbatim: "\(stand)").typo(.title(.section)) } else { Text("Non renseigné") }
+                }
+            }
             DetailRow(label: "Note") {
                 if let rating = bike.rating {
                     VStack(alignment: .trailing, spacing: Space.pair) {
@@ -313,7 +352,7 @@ struct BikeDetail: View {
                             Stars(value: rating.value / 20)
                             Text(outOfFive(rating.value)) + Text("/5").foregroundStyle(Palette.inkSoft)
                         }
-                        Text(verbatim: "\(formatNumber(rating.count)) avis\(fromNow(rating.lastAt).map { " · Dernier avis \($0)" } ?? "")").typo(.caps(.tag)).foregroundStyle(Palette.inkSoft)
+                        Text(verbatim: reviews(rating)).typo(.body(.small)).foregroundStyle(Palette.inkSoft)
                     }
                 } else {
                     Text("Pas encore d’avis")
@@ -323,10 +362,7 @@ struct BikeDetail: View {
                 DetailRow(label: "Batterie") { if let battery = bike.batteryPercent { BatteryLevel(percent: battery) } else { Text("Non renseigné") } }
             }
             dateRow("Dernier trajet", bike.lastTripAt, withAgo: true)
-            upcomingRow("Prochain contrôle", bike.nextCheckAt, relative: true, last: route.station == nil)
-            if route.station != nil {
-                DetailRow("Borne", bike.standNumber.map(String.init) ?? "Non renseigné", last: true)
-            }
+            upcomingRow("Prochain contrôle", bike.nextCheckAt, relative: true, last: true)
         }
         .padding(.top, Space.cards)
         Disclosure {
@@ -337,6 +373,12 @@ struct BikeDetail: View {
                 DetailRow("Cadre", bike.frameId ?? "Non renseigné", last: true)
             }
         }
+    }
+
+    private func reviews(_ rating: Bike.Rating) -> String {
+        let count = "\(formatNumber(rating.count))\u{a0}avis"
+        guard let since = fromNow(rating.lastAt) else { return count }
+        return rating.count > 1 ? "\(count), le dernier \(since)" : "\(count), \(since)"
     }
 
     private func upcomingRow(_ label: String, _ date: Date?, relative: Bool, last: Bool = false) -> some View {
@@ -417,15 +459,15 @@ struct BikeSheetSkeleton: View {
         VStack(alignment: .leading, spacing: 0) {
             Eyebrow(icon: .personSimpleBike, text: "Mécanique").skeleton(Radius.capsule)
             VStack(spacing: 0) {
+                if stand { DetailRow(label: "Borne") { Text(verbatim: "12").typo(.title(.section)).ghost() } }
                 DetailRow(label: "Note") {
                     VStack(alignment: .trailing, spacing: Space.pair) {
                         HStack(spacing: Space.label) { Stars(value: 4.5); Text(verbatim: "4,5/5") }.ghost()
-                        Text(verbatim: "12 avis · Dernier avis il y a 3 jours").typo(.caps(.tag)).ghost()
+                        Text(verbatim: "12 avis, le dernier il y a 3 jours").typo(.body(.small)).ghost()
                     }
                 }
                 DetailRow(label: "Dernier trajet") { ghostDate }
-                DetailRow(label: "Prochain contrôle", last: !stand) { ghostDate }
-                if stand { DetailRow(label: "Borne", last: true) { Text(verbatim: "12").ghost() } }
+                DetailRow(label: "Prochain contrôle", last: true) { ghostDate }
             }
             .padding(.top, Space.cards)
             Disclosure { EmptyView() }.disabled(true)

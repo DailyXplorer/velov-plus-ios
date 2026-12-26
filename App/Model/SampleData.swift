@@ -164,7 +164,7 @@ struct SampleService: VelovService {
     }
     func stationBikes(_ station: Int) async throws -> [Bike] {
         if screen == .bikeListFailure { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
-        return SampleData.bikes
+        return screen == .bikeAvoidList ? SampleData.bikes.suffix(4) : SampleData.bikes
     }
     func bike(_ number: Int) async throws -> Bike? { SampleData.bikes.first { $0.number == number } ?? SampleData.bikes[0] }
     func bookings() async throws -> [Booking] {

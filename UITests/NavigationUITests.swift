@@ -197,7 +197,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(email.waitForExistence(timeout: 10), "the logout opens the login screen")
         email.tap()
         email.typeText("person@example.com")
-        let code = app.secureTextFields["Code secret à 6 chiffres"]
+        let code = app.secureTextFields["Code secret"]
         code.tap()
         code.typeText("123456")
         tap(app, "Se connecter")

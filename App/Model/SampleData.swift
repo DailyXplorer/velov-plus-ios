@@ -180,11 +180,14 @@ struct SampleService: VelovService {
     func book(stationNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, booking: Booking?) {
         account()
         await pause()
+        if screen == .bookUncertain { return (lost(Messages.bookingNoAnswer), nil) }
+        if screen == .bookRefused { return (bookingOutcome(httpStatus: 409, code: "booking.exception.bike.already.reserved", detail: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200), SampleData.booking(bike: bikeNumber, minutesLeft: 15))
     }
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
         if screen == .unlockUncertain { return (lost(Messages.unlockNoAnswer), nil) }
+        if screen == .unlockRefused { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200, transactionState: "OK"), [])
     }
     func watchUnlock(bikeNumber: Int) async throws -> Trip? {

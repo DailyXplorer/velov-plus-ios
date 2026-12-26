@@ -43,7 +43,7 @@ public enum Messages {
     public static let promoNoAnswer = "Vélo’v ne répond pas. Vos points ont peut-être été débités."
     public static let notSent = "Vélo’v ne répond pas. Rien n’a été envoyé."
     public static let uncertain = "Le résultat est incertain : vérifiez avant de réessayer."
-    public static let uncertainUnlock = "Le résultat est incertain : vérifiez la borne avant de réessayer."
+    public static let unverified = "Le résultat est incertain et n’a pas pu être vérifié. Vérifiez de nouveau avant de réessayer."
     public static let busy = "Une autre action est en cours. Attendez sa réponse avant de recommencer."
     public static let unsaved = "Ce téléphone ne peut pas suivre cette action. Rien n’a été envoyé."
     public static let lost = "L’app a été fermée avant la réponse. L’action a peut-être abouti."

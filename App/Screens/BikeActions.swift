@@ -37,7 +37,8 @@ struct BikeActionSheet: View {
     let place: Place
     let chosen: BikeAction
     let bookingId: String?
-    var done: (BikeAction) -> Void = { _ in }
+    let done: (BikeAction) -> Void
+    let other: (() -> Void)?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var refused: Outcome?
@@ -45,11 +46,13 @@ struct BikeActionSheet: View {
     @State private var checking = false
     @State private var watching = false
     @State private var distance: Double?
+    @State private var release: Release?
 
-    init(place: Place, bookingId: String? = nil, action: BikeAction, done: @escaping (BikeAction) -> Void = { _ in }) {
+    init(place: Place, bookingId: String? = nil, action: BikeAction, done: @escaping (BikeAction) -> Void = { _ in }, other: (() -> Void)? = nil) {
         self.place = place
         self.bookingId = bookingId
         self.done = done
+        self.other = other
         chosen = action
     }
 
@@ -74,16 +77,34 @@ struct BikeActionSheet: View {
     private var uncertainUnlockSince: Date? { held?.action == .unlock && uncertain ? held?.entry.at : nil }
     private var booked: Bool { model.bookings.contains { $0.bikeNumber == place.bikeNumber } }
 
+    private var otherBike: (() -> Void)? { failure.map { !uncertain && !$0.allowsSameBike } == true ? other : nil }
+
+    private var title: String {
+        switch (action, failure, uncertain) {
+        case (.book, nil, _): "Réserver le vélo \(place.bikeNumber)\u{a0}?"
+        case (.unlock, nil, _): "Déverrouiller le vélo \(place.bikeNumber)\u{a0}?"
+        case (.book, _, true): "Vérifiez votre réservation"
+        case (.unlock, _, true): "Vérifiez le déverrouillage"
+        case (.book, _, false): "La réservation n’a pas abouti"
+        case (.unlock, _, false): "Le déverrouillage n’a pas abouti"
+        }
+    }
+
     var body: some View {
+        if let release { ReleaseSheet(release: release) { dismiss() } } else { confirmation }
+    }
+
+    private var confirmation: some View {
         let far = action == .unlock && failure == nil && (distance ?? 0) > Rules.releaseDistance
-        ConfirmScaffold(title: action == .book ? "Réserver le vélo \(place.bikeNumber)\u{a0}?" : "Déverrouiller le vélo \(place.bikeNumber)\u{a0}?",
-                        closeDisabled: busy, close: { dismiss() }) {
-            if action == .book {
-                Text("\(Rules.bookingPoints) points pour garder ce vélo \(Rules.bookingMinutes) minutes.")
+        return ConfirmScaffold(title: title, closeDisabled: busy, stacked: otherBike != nil, close: { dismiss() }) {
+            if let failure {
+                FormError(message(failure))
+            } else if action == .book {
+                Text("Vous gardez ce vélo pendant \(Rules.bookingMinutes)\u{a0}minutes en échange de \(Rules.bookingPoints)\u{a0}points.")
             } else {
                 VStack(alignment: .leading, spacing: Space.label) {
                     Text(verbatim: "\(place.stationName) · Borne \(place.standNumber)").typo(.body(.lead, medium: true))
-                    Text("Vous aurez ensuite 60 secondes pour appuyer sur le bouton de la borne \(place.standNumber) et retirer le vélo.")
+                    Text(verbatim: "Vous aurez ensuite \(Release.seconds)\u{a0}secondes pour appuyer sur le bouton de la borne \(place.standNumber) et retirer le vélo.")
                 }
             }
         } extra: {
@@ -95,15 +116,17 @@ struct BikeActionSheet: View {
                 }
                 .foregroundStyle(Palette.formError)
             }
-            if let notice { FormError(notice) }
-            if let failure {
-                FailureBlock(message: failure.message ?? (action == .book ? "Réservation impossible." : "Déverrouillage impossible."),
-                             uncertain: uncertain, unlock: action == .unlock)
-            }
+            if let notice { FormError(notice) } else if uncertain { Note(text: "La vérification peut prendre jusqu’à 2\u{a0}minutes.") }
         } actions: {
             if uncertain {
                 PillButton("Fermer", variant: .ghost, fullWidth: true) { dismiss() }.disabled(busy)
-                PillButton("Vérifier", variant: .secondary, pending: checking || watching, fullWidth: true) { verify(action) }
+                PillButton("Vérifier", pending: checking || watching, fullWidth: true) { verify(action, asked: true) }
+            } else if let otherBike {
+                PillButton("Choisir un autre vélo", fullWidth: true) { otherBike() }.disabled(busy)
+                PillButton("Réessayer", variant: .ghost, pending: sending, fullWidth: true) { send() }
+            } else if failure != nil {
+                PillButton("Fermer", variant: .ghost, fullWidth: true) { dismiss() }.disabled(busy)
+                PillButton("Réessayer", pending: sending, fullWidth: true) { send() }
             } else {
                 PillButton("Annuler", variant: .ghost, fullWidth: true) { dismiss() }.disabled(busy)
                 PillButton("Confirmer", pending: sending, fullWidth: true) { send() }
@@ -112,12 +135,13 @@ struct BikeActionSheet: View {
         .onChange(of: booked, initial: true) { _, now in
             if now, held?.action == .book, held?.entry.status == .uncertain {
                 model.operations.clear(key(.book))
+                confirmBooking()
                 dismiss()
             }
         }
         .task {
             distance = model.snapshot == nil ? await knownDistance(to: place) : 640
-            if model.snapshot == .unlockUncertain { send() }
+            if model.snapshot?.sendsAtOnce == true { send() }
         }
         .task(id: uncertainUnlockSince) {
             guard let since = uncertainUnlockSince, model.snapshot == nil else { return }
@@ -125,8 +149,30 @@ struct BikeActionSheet: View {
         }
     }
 
+    private func message(_ failure: Outcome) -> String {
+        let message = failure.message ?? (uncertain ? Messages.noReply : "Vélo’v n’a pas accepté la demande.")
+        return uncertain && action == .unlock ? "\(message) Regardez si le vélo est libéré à la borne \(place.standNumber) avant de recommencer." : message
+    }
+
+    private func confirmBooking() {
+        model.confirmToast("Le vélo \(place.bikeNumber) vous est réservé pendant \(Rules.bookingMinutes)\u{a0}minutes à la borne \(place.standNumber).")
+    }
+
+    private func started(_ trip: Trip?, sentAt: Date) {
+        model.unlocked(bookingId: bookingId, ride: place.ride(trip))
+        done(.unlock)
+        release = Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: sentAt)
+        if release == nil { finishLate() }
+    }
+
+    private func finishLate() {
+        model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) a commencé.")
+        dismiss()
+    }
+
     private func follow(since: Date) async {
         let key = key(.unlock)
+        let sentAt = model.operations.get(key).flatMap { Intent.sentAt($0.meta) } ?? since
         if Date().timeIntervalSince(since) < Reconcile.dockWindow {
             watching = true
             var trip: Trip?
@@ -137,14 +183,11 @@ struct BikeActionSheet: View {
             watching = false
             if case .done? = settled, let trip {
                 Haptics.success()
-                model.unlocked(bookingId: bookingId, ride: place.ride(trip))
-                done(.unlock)
-                dismiss()
-                return
+                return started(trip, sentAt: sentAt)
             }
             try? await Task.sleep(for: .seconds(max(0, since.addingTimeInterval(Reconcile.dockWindow).timeIntervalSinceNow)))
         }
-        if !Task.isCancelled { verify(.unlock) }
+        if !Task.isCancelled { verify(.unlock, asked: false) }
     }
 
     private func send() {
@@ -153,7 +196,7 @@ struct BikeActionSheet: View {
         let key = key(action)
         let model = model
         let place = place
-        let bookingId = bookingId
+        let sentAt = Date()
         Haptics.confirm()
         refused = nil
         notice = nil
@@ -161,6 +204,7 @@ struct BikeActionSheet: View {
             var booking: Booking?
             var ongoing: [Trip]?
             let intent = ["station": String(place.stationNumber), "stand": String(place.standNumber), "bike": String(place.bikeNumber)]
+                .merging(Intent.sent(at: sentAt)) { $1 }
             let result = await model.runOnce(key, meta: intent) {
                 await attempt {
                     switch action {
@@ -184,21 +228,24 @@ struct BikeActionSheet: View {
             }
             Haptics.result(outcome)
             if outcome.ok {
-                if action == .book { model.booked(booking) } else { model.unlocked(bookingId: bookingId, ride: place.ride(ongoing?.first)) }
-                done(action)
+                guard action == .book else { return started(ongoing?.first, sentAt: sentAt) }
+                model.booked(booking)
+                confirmBooking()
+                done(.book)
                 dismiss()
             } else if !outcome.isUncertain {
                 refused = outcome
             } else if model.snapshot == nil, action == .book {
-                verify(action)
+                verify(action, asked: false)
             }
         }
     }
 
-    private func verify(_ action: BikeAction) {
+    private func verify(_ action: BikeAction, asked: Bool) {
         let key = key(action)
         guard !checking, let held = model.operations.get(key) else { return }
         checking = true
+        notice = nil
         let model = model
         let place = place
         let bookingId = bookingId
@@ -221,16 +268,77 @@ struct BikeActionSheet: View {
             switch settled {
             case .done?:
                 Haptics.success()
-                if action == .unlock, let trip { model.unlocked(bookingId: bookingId, ride: place.ride(trip)) } else { await model.loadBookings(force: true) }
+                if action == .unlock, let trip { return started(trip, sentAt: Intent.sentAt(held.meta) ?? held.at) }
+                await model.loadBookings(force: true)
                 done(action)
+                guard action == .book else { return finishLate() }
+                confirmBooking()
                 dismiss()
             case .refused(let answer)?:
                 Haptics.refused()
                 refused = answer
                 await model.loadBookings(force: true)
-            case .uncertain?, nil:
+            case .uncertain?:
+                if asked { notice = Messages.unverified }
+            case nil:
                 break
             }
         }
+    }
+}
+
+struct ReleaseSheet: View {
+    let release: Release
+    let close: () -> Void
+    @Environment(\.accessibilityReduceMotion) private var still
+    private let size: CGFloat = 168
+    private let line: CGFloat = 8
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = release.secondsLeft(at: context.date)
+            let title = left > 0 ? "Le vélo est déverrouillé" : "Le délai est dépassé"
+            VStack(alignment: .leading, spacing: 0) {
+                SheetHeading(title: title, close: close)
+                VStack(spacing: Space.actions) {
+                    ring(left)
+                    VStack(spacing: Space.label) {
+                        step(left).typo(.body(.input)).foregroundStyle(Palette.ink)
+                        Text(release.stationName).typo(.body(.base)).foregroundStyle(Palette.inkSoft)
+                    }
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                }
+                .frame(maxWidth: .infinity)
+                .padding(.top, Space.actions)
+                PillButton(left > 0 ? "J’ai mon vélo" : "J’ai compris", fullWidth: true, action: close).padding(.top, Space.actions)
+            }
+            .onChange(of: left > 0, initial: true) { AccessibilityNotification.Announcement(title).post() }
+        }
+        .padding(Layout.dialog)
+        .velovSheet(.fit)
+    }
+
+    private func step(_ left: Int) -> Text {
+        guard left > 0 else { return Text(verbatim: "Si le vélo \(release.bikeNumber) est resté accroché, relancez le déverrouillage.") }
+        return Text("Appuyez sur le bouton de la ") + Text(verbatim: "borne\u{a0}\(release.standNumber)").fontWeight(.semibold) + Text(verbatim: ", puis retirez le vélo \(release.bikeNumber).")
+    }
+
+    private func ring(_ left: Int) -> some View {
+        ZStack {
+            Circle().stroke(Palette.mist, lineWidth: line)
+            Circle().trim(from: 0, to: CGFloat(left) / CGFloat(Release.seconds))
+                .stroke(Palette.red, style: StrokeStyle(lineWidth: line, lineCap: .round))
+                .rotationEffect(.degrees(-90))
+                .animation(still ? nil : .linear(duration: 1), value: left)
+            VStack(spacing: 0) {
+                Text(verbatim: "\(left)").typo(.title(.display)).foregroundStyle(Palette.ink)
+                Text(left > 1 ? "secondes" : "seconde").typo(.body(.small)).foregroundStyle(Palette.inkSoft)
+            }
+        }
+        .padding(line / 2)
+        .frame(width: size, height: size)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(left > 1 ? "Il reste \(left) secondes" : "Il reste \(left) seconde")
     }
 }

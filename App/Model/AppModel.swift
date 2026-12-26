@@ -54,6 +54,7 @@ enum SnapshotScreen: String {
     case stationsFailure
     case tripDisputed
     case stationsStands, stationsElectrical, stationsUnknown
+    case unlockReleased, unlockRefused, bookRefused, bookUncertain
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -61,13 +62,17 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .bikeOwnBooking].contains(self) }
+    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .bikeOwnBooking].contains(self) }
 
     var riding: Bool { [.ongoingBanner, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
-    var opensBikes: Bool { [.bikeList, .bikePush, .bikeSheet, .bookConfirm, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
+    var opensBikes: Bool { [.bikeList, .bikePush, .bikeSheet, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
 
-    var pushesBike: Bool { [.bikeSheet, .bookConfirm, .bikeOwnBooking, .guestBikeSheet].contains(self) }
+    var pushesBike: Bool { [.bikeSheet, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
+
+    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused].contains(self) }
+
+    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .bookRefused, .bookUncertain].contains(self) }
 }
 
 @MainActor
@@ -142,7 +147,7 @@ final class AppModel {
         case .trips?, .tripSheet?, .rateCard?, .bikePage?: page = .trips
         case .stats?, .statsCharts?, .statsTipFirst?, .statsTipMiddle?, .statsTipLast?, .statsHeatmap?, .statsHeatTip?, .statsDonut?, .statsRecords?, .statsBike?, .statsEnd?: page = .trips
         case .points?, .toggleDialog?, .inviteDialog?, .inviteCode?: page = .points
-        case .stations?, .stationSheet?, .stationSheetLong?, .bikeList?, .bikeSheet?, .bookConfirm?, .stationsSearch?, .stationsEmptyFilter?, .locationError?, .locationTimeout?,
+        case .stations?, .stationSheet?, .stationSheetLong?, .bikeList?, .bikeSheet?, .bookConfirm?, .bookRefused?, .bookUncertain?, .stationsSearch?, .stationsEmptyFilter?, .locationError?, .locationTimeout?,
              .bikeListFailure?, .bikeOwnBooking?, .dockWhileBikes?, .bikePush?: page = .stations
         case .stationsFailure?, .stationsStands?, .stationsElectrical?, .stationsUnknown?: page = .stations
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
@@ -295,7 +300,7 @@ final class AppModel {
             case .success(let value)?:
                 bookings = value
                 if snapshot == nil { activities.sync(value) }
-                if snapshot == .unlockConfirm || snapshot == .unlockUncertain, let first = value.first { sheet = .unlock(first) }
+                if snapshot?.opensUnlock == true, let first = value.first { sheet = .unlock(first) }
             case .failure(let error as VelovError)? where error.code == .expired:
                 expire()
             default:

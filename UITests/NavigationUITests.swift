@@ -157,8 +157,29 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
         XCTAssertFalse(visible(app, NSPredicate(format: "label CONTAINS %@", "ne peut pas suivre cette action"), timeout: 3), "the unlock is not refused as unsaved")
-        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10), "the unlock is sent and the sheet closes")
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10), "the unlock is sent once")
+        XCTAssertTrue(visible(app, "Le vélo est déverrouillé"), "the sheet turns into the countdown at the dock")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Il reste ")), "the seconds left are read aloud")
         shot("booking-without-account")
+        app.buttons["J’ai mon vélo"].tap()
+        XCTAssertTrue(app.buttons["J’ai mon vélo"].waitForNonExistence(timeout: 5), "the countdown closes")
+    }
+
+    func testARefusedBikeLeadsBackToTheListAndAnUncertainOneOnlyOffersToCheck() {
+        let app = launch("bookRefused")
+        let other = app.buttons["Choisir un autre vélo"]
+        XCTAssertTrue(other.waitForExistence(timeout: 30), "the refusal proposes another bike")
+        XCTAssertTrue(app.buttons["Réessayer"].exists)
+        other.tap()
+        XCTAssertTrue(other.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Actualiser les vélos"].waitForExistence(timeout: 10), "the station's bikes are shown again")
+        shot("other-bike")
+
+        let uncertain = launch("bookUncertain")
+        XCTAssertTrue(uncertain.buttons["Vérifier"].waitForExistence(timeout: 30))
+        for label in ["Confirmer", "Réessayer", "Choisir un autre vélo"] {
+            XCTAssertFalse(uncertain.buttons[label].exists, "an uncertain booking never offers \(label)")
+        }
     }
 
     private func tap(_ app: XCUIApplication, _ label: String, scroll: Bool = false) {

@@ -65,7 +65,10 @@ struct BikesSheet: View {
                 }
             }
             .navigationDestination(for: BikeRoute.self) { route in
-                BikeDetail(route: route, preloaded: assessed?.first { $0.bike.number == route.number }, close: { dismiss() })
+                BikeDetail(route: route, preloaded: assessed?.first { $0.bike.number == route.number }, close: { dismiss() }, other: {
+                    path = []
+                    Task { await load() }
+                })
             }
         }
         .environment(\.tabBarBand, 0)
@@ -229,12 +232,14 @@ struct BikeDetail: View {
     let route: BikeRoute
     var preloaded: AssessedBike?
     var close: (() -> Void)?
+    var other: (() -> Void)?
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var loaded: Resource<AssessedBike> = .loading
     @State private var retrying = false
     @State private var pending: PendingAction?
     @State private var unlockedHere = false
+    @State private var wantsOther = false
 
     private var own: Set<Int> { Set(model.bookings.compactMap(\.bikeNumber)) }
     private var item: AssessedBike? { preloaded ?? loaded.value }
@@ -256,10 +261,18 @@ struct BikeDetail: View {
             }
         }
         .task { if preloaded == nil { await load() } }
-        .sheet(item: $pending, onDismiss: { if unlockedHere { (close ?? { dismiss() })() } }) {
-            BikeActionSheet(place: $0.place, bookingId: $0.bookingId, action: $0.action) { action in
+        .sheet(item: $pending, onDismiss: {
+            if unlockedHere { (close ?? { dismiss() })() }
+            if wantsOther { other?() }
+        }) {
+            BikeActionSheet(place: $0.place, bookingId: $0.bookingId, action: $0.action, done: { action in
                 if action == .unlock { unlockedHere = true }
-            }
+            }, other: other.map { _ in
+                {
+                    wantsOther = true
+                    pending = nil
+                }
+            })
         }
     }
 
@@ -363,15 +376,15 @@ struct BikeDetail: View {
                 if mine {
                     if let left {
                         VStack(alignment: .leading, spacing: Space.pair) {
-                            Text("Vélo réservé").typo(.title(.card)).foregroundStyle(Palette.ink)
+                            Text("Ce vélo vous est réservé").typo(.title(.card)).foregroundStyle(Palette.ink)
                             HStack(spacing: Space.label) {
                                 Icon(.clock, .bold, size: 16)
-                                Text(left > 0 ? "Il reste \(clock(left))" : "Réservation expirée").typo(.body(.base)).monospacedDigit()
+                                Text(left > 0 ? "Il reste \(clock(left))" : "Votre réservation a expiré").typo(.body(.base)).monospacedDigit()
                             }
                             .foregroundStyle(Palette.ink)
                         }
                     } else {
-                        Text(verbatim: "Vélo réservé pour \(Rules.bookingMinutes) minutes").typo(.title(.card)).foregroundStyle(Palette.ink)
+                        Text(verbatim: "Ce vélo vous est réservé pendant \(Rules.bookingMinutes)\u{a0}minutes").typo(.title(.card)).foregroundStyle(Palette.ink)
                     }
                 }
                 if !expired {
@@ -391,7 +404,7 @@ struct BikeDetail: View {
         }
         .padding(.top, Space.titleToContent)
         .task {
-            guard model.snapshot == .bookConfirm, !mine else { return }
+            guard model.snapshot == .bookConfirm || model.snapshot == .bookRefused || model.snapshot == .bookUncertain, !mine else { return }
             try? await Task.sleep(nanoseconds: 500_000_000)
             pending = PendingAction(place: place, bookingId: nil, action: .book)
         }

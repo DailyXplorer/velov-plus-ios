@@ -32,6 +32,10 @@ final class ChangedScreensUITests: XCTestCase {
     func testTripIsland() { capture("tripActivityIsland", "11b-trip-activity-island", until: "Vélo 20449") }
     func testUnlockConfirm() { capture("unlockConfirm", "12-unlock-confirm", until: "Confirmer", wait: 5) }
     func testUnlockUncertain() { capture("unlockUncertain", "13-unlock-uncertain", until: "Fermer", wait: 6) }
+    func testUnlockReleased() { capture("unlockReleased", "13b-unlock-released", until: "J’ai mon vélo", wait: 2) }
+    func testUnlockRefused() { capture("unlockRefused", "13c-unlock-refused", until: "Réessayer", wait: 2) }
+    func testBookRefused() { capture("bookRefused", "14b-book-refused", until: "Choisir un autre vélo", wait: 2) }
+    func testBookUncertain() { capture("bookUncertain", "14c-book-uncertain", until: "Vérifier", wait: 2) }
     func testStats() { capture("stats", "16a-stats", until: "Minutes à vélo", wait: 5) }
     func testStatsBike() { capture("statsBike", "16f-stats-bike-sheet", until: "Vélo", wait: 5) }
     func testHeatmapTip() { capture("statsHeatTip", "16i-stats-heatmap-tooltip", until: "Horaires de départ", wait: 6) }
@@ -61,7 +65,7 @@ final class ChangedScreensUITests: XCTestCase {
     func testStationsSearch() { capture("stationsSearch", "35-stations-search", until: "Part-Dieu", wait: 5) }
     func testStationsEmptyFilter() { capture("stationsEmptyFilter", "36-stations-empty-filter", until: "Toutes les stations", wait: 5) }
     func testAccountEnd() { capture("accountEnd", "40-account-end", until: "Ouvrir le journal", wait: 3) }
-    func testOwnBookedBike() { capture("bikeOwnBooking", "40b-bike-own-booking", until: "Vélo réservé", wait: 5) }
+    func testOwnBookedBike() { capture("bikeOwnBooking", "40b-bike-own-booking", until: "Ce vélo vous est réservé", wait: 5) }
     func testGuestStations() { capture("guestStations", "44-guest-stations", until: "Se connecter") }
     func testGuestBikePage() { capture("guestBikeSheet", "46-guest-bike-sheet", until: "Se connecter pour réserver ou déverrouiller") }
     func testStationsFailure() { capture("stationsFailure", "47-stations-failure", until: "Réessayer", wait: 3) }

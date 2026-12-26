@@ -23,10 +23,12 @@ struct StationCard: View {
                 Text(station.name).typo(.title(.small)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, Space.label)
                     .alignmentGuide(VerticalAlignment.center) { ($0.height - Space.label) / 2 - ($0[.lastTextBaseline] - $0[.firstTextBaseline]) / 2 }
-                IconButton(icon: .star, weight: shown ? .fill : .light, color: shown ? Palette.red : Palette.inkSoft,
-                           label: shown ? "Retirer des favoris" : "Ajouter aux favoris", action: toggleFavorite)
-                    .accessibilityAddTraits(shown ? .isSelected : [])
-                    .padding(.leading, Layout.bleed + Space.pair)
+                if model.accountFailure == nil {
+                    IconButton(icon: .star, weight: shown ? .fill : .light, color: shown ? Palette.red : Palette.inkSoft,
+                               label: shown ? "Retirer des favoris" : "Ajouter aux favoris", action: toggleFavorite)
+                        .accessibilityAddTraits(shown ? .isSelected : [])
+                        .padding(.leading, Layout.bleed + Space.pair)
+                }
                 Spacer(minLength: Space.label)
                 if !station.open { Text("Fermée").typo(.caps(.label)).foregroundStyle(Palette.inkSoft).fixedSize() }
                 IconButton(icon: .x, label: "Fermer", action: close).bleed(.trailing)

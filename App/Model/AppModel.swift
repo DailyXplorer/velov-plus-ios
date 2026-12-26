@@ -57,6 +57,7 @@ enum SnapshotScreen: String {
     case unlockReleased, unlockRefused, bookRefused, bookUncertain
     case bookingExpired, bookingStations, ongoingTrips
     case bikeAvoid, bikeAvoidList
+    case tripsFailure, accountFailureStations, accountFailureBike
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -68,11 +69,13 @@ enum SnapshotScreen: String {
 
     var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
-    var opensBikes: Bool { [.bikeList, .bikePush, .bikeSheet, .bikeAvoid, .bikeAvoidList, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
+    var opensBikes: Bool { [.bikeList, .bikePush, .bikeSheet, .bikeAvoid, .bikeAvoidList, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
 
-    var pushesBike: Bool { [.bikeSheet, .bikeAvoid, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
+    var pushesBike: Bool { [.bikeSheet, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
     var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused].contains(self) }
+
+    var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike].contains(self) }
 
     var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .bookRefused, .bookUncertain].contains(self) }
 }
@@ -137,6 +140,7 @@ final class AppModel {
     let operations: Operations
     @ObservationIgnored private let guestStore: GuestStore
     @ObservationIgnored private let refreshGate = RefreshGate()
+    @ObservationIgnored private var stationsLoadedAt: Date?
     private let activities = BookingActivities()
     @ObservationIgnored private lazy var rides = TripActivities(host: TripActivityKit(bookings: activities))
 
@@ -155,7 +159,8 @@ final class AppModel {
         case .stationsFailure?, .stationsStands?, .stationsElectrical?, .stationsUnknown?, .bookingStations?: page = .stations
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
              .contactUncertain?: page = .account
-        case .tripDisputed?, .ongoingTrips?: page = .trips
+        case .tripDisputed?, .ongoingTrips?, .tripsFailure?: page = .trips
+        case .accountFailureStations?, .accountFailureBike?: page = .stations
         default: break
         }
         paths = Self.snapshotPaths(snapshot)
@@ -188,6 +193,11 @@ final class AppModel {
     var isGuest: Bool {
         if case .guest = phase { return true }
         return false
+    }
+
+    var accountFailure: LoadFailure? {
+        if case .failed(let failure) = phase { return failure }
+        return nil
     }
 
     var favorites: [Int] { isGuest ? guestFavorites : dashboard?.profile.favorites ?? [] }
@@ -291,7 +301,10 @@ final class AppModel {
         guard !stationsPending else { return }
         stationsPending = true
         defer { stationsPending = false }
-        do { stations = .ready(try await service.stations()) }
+        do {
+            stations = .ready(try await service.stations())
+            stationsLoadedAt = Date()
+        }
         catch {
             if stations.value == nil { stations = .failed(LoadFailure(error, Messages.stationsUnavailable)) } else { showToast(Messages.refreshFailed) }
         }
@@ -332,6 +345,7 @@ final class AppModel {
 
     func becameActive() {
         foreground = true
+        if dashboard != nil || isGuest || accountFailure != nil, isStale(stationsLoadedAt) { Task { await loadStations() } }
         guard dashboard != nil else { return }
         Task { await loadBookings() }
         Task { await dockWatch.visibilityChanged() }

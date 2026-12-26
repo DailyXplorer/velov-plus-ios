@@ -81,7 +81,7 @@ shot stationsSearch 35-stations-search 8
 shot stationsEmptyFilter 36-stations-empty-filter 8
 shot locationError 37-location-error 8
 shot locationTimeout 37b-location-timeout 8
-shot pageFailure 38-page-failure 6
+shot pageFailure 38-page-failure 10
 shot bikeListFailure 39-bike-list-failure 9
 shot bikeOwnBooking 40-bike-own-booking 10
 shot bigBalance 41-overview-big-balance 7

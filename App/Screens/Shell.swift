@@ -102,7 +102,7 @@ struct TabStack: View {
 
     @ViewBuilder
     private var root: some View {
-        if page == .stations { StationsPage() } else { PageScaffold(page: page) }
+        if page == .stations || page == .overview && model.accountFailure != nil { StationsPage(page: page) } else { PageScaffold(page: page) }
     }
 
     @ViewBuilder

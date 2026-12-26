@@ -352,16 +352,25 @@ struct StateView: View {
 }
 
 struct ErrorNotice: View {
-    let failure: LoadFailure
+    let message: String
     var pending = false
     let retry: () -> Void
+
+    init(message: String, pending: Bool = false, retry: @escaping () -> Void) {
+        self.message = message; self.pending = pending; self.retry = retry
+    }
+
+    init(failure: LoadFailure, pending: Bool = false, retry: @escaping () -> Void) {
+        self.init(message: failure.message, pending: pending, retry: retry)
+    }
+
     var body: some View {
         HStack(spacing: Space.row) {
-            Text(failure.message).typo(.body(.base)).foregroundStyle(Palette.formError).fixedSize(horizontal: false, vertical: true)
+            Text(message).typo(.body(.base)).foregroundStyle(Palette.formError).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             PillButton("Réessayer", variant: .secondary, pending: pending, action: retry)
         }
-        .announced(failure.message)
+        .announced(message)
     }
 }
 

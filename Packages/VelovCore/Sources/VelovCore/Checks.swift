@@ -139,6 +139,10 @@ public func inviteDebit(_ before: DebitBefore, ledger: RewardLedger, now: Date) 
     return .notDebited
 }
 
+public func isStale(_ loadedAt: Date?, now: Date = Date()) -> Bool {
+    loadedAt.map { now.timeIntervalSince($0) > 60 } ?? false
+}
+
 public final class RefreshGate {
     public static let interval: TimeInterval = 5
     private let interval: TimeInterval

@@ -4,6 +4,7 @@ import SwiftUI
 import VelovCore
 
 struct StationsPage: View {
+    var page = Page.stations
     @Environment(AppModel.self) private var model
     @State private var query = ""
     @State private var filter = StationFilter.all
@@ -35,9 +36,16 @@ struct StationsPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Header(title: "Stations")
-            Banners(bottom: Space.cards)
-                .padding(.horizontal, Layout.margin)
+            Header(title: page.title)
+            Group {
+                Banners(bottom: Space.cards)
+                if let failure = model.accountFailure {
+                    ErrorNotice(message: "\(failure.message) Les stations restent disponibles.", pending: model.refreshing) { Task { await model.loadDashboard() } }
+                        .card(.ringed, compact: true)
+                        .padding(.bottom, Space.cards)
+                }
+            }
+            .padding(.horizontal, Layout.margin)
             map
         }
         .task(id: ranking) {
@@ -51,11 +59,11 @@ struct StationsPage: View {
                 if let id = selectedId, !ranked.visible.contains(where: { $0.id == id }) { selectedId = nil }
             }
         }
-        .onLeaving(.stations) { searching = false }
+        .onLeaving(page) { searching = false }
         .onChange(of: query) { allFound = false }
         .onChange(of: model.stationsPending) { resume() }
         .onChange(of: model.standsWanted, initial: true) { _, wanted in
-            guard wanted else { return }
+            guard wanted, page == .stations else { return }
             model.standsWanted = false
             query = ""
             searching = false
@@ -63,7 +71,8 @@ struct StationsPage: View {
             filter = .stands
         }
         .task {
-            if model.snapshot == .stationSheet || model.snapshot == .guestStationSheet || model.snapshot?.opensBikes == true {
+            guard page == model.page else { return }
+            if model.snapshot == .stationSheet || model.snapshot == .accountFailureStations || model.snapshot == .guestStationSheet || model.snapshot?.opensBikes == true {
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 select("2002")
             }

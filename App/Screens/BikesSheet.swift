@@ -336,7 +336,7 @@ struct BikeDetail: View {
             Text(status).typo(.body(.base)).foregroundStyle(Palette.inkSoft).padding(.top, Space.titleToContent)
         }
         if item.verdict == .avoid, !mine { AvoidNote(reasons: item.reasons).padding(.top, Space.titleToContent) }
-        if let station = route.station, bike.status == "AVAILABLE", bike.standNumber != nil, !bike.isReserved || mine {
+        if let station = route.station, bike.status == "AVAILABLE", bike.standNumber != nil, !bike.isReserved || mine, model.accountFailure == nil {
             if model.isGuest { signIn } else { actions(bike, station: station, mine: mine) }
         }
         VStack(spacing: 0) {

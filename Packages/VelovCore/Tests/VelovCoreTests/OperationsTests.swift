@@ -436,6 +436,13 @@ final class OperationsTests: XCTestCase {
         XCTAssertEqual(RefreshGate.interval, 5)
     }
 
+    func testStationsAreReadAgainOnReturnOnlyWhenOlderThanAMinute() {
+        let loaded = Date(timeIntervalSince1970: 1_790_000_000)
+        XCTAssertFalse(isStale(nil, now: loaded), "nothing was loaded yet, the first load is still on its way")
+        XCTAssertFalse(isStale(loaded, now: loaded.addingTimeInterval(60)))
+        XCTAssertTrue(isStale(loaded, now: loaded.addingTimeInterval(60.1)))
+    }
+
     final class Counter { var value = 0 }
     final class Log { var items: [String] = [] }
 

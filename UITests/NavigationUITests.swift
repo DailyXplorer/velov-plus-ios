@@ -165,6 +165,20 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["J’ai mon vélo"].waitForNonExistence(timeout: 5), "the countdown closes")
     }
 
+    func testTheStationsStayOpenWithoutFavouriteNorBookingWhenTheAccountFails() {
+        let app = launch("accountFailureStations")
+        XCTAssertTrue(app.buttons["Voir les vélos"].waitForExistence(timeout: 30), "a station still opens")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "Les stations restent disponibles."), timeout: 5), "the failure says what still works")
+        XCTAssertTrue(app.buttons["Réessayer"].exists)
+        XCTAssertFalse(app.buttons["Ajouter aux favoris"].exists || app.buttons["Retirer des favoris"].exists, "no favourite without the account")
+        app.buttons["Voir les vélos"].tap()
+        let bike = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "20449")).firstMatch
+        XCTAssertTrue(bike.waitForExistence(timeout: 10), "the bikes are listed")
+        bike.tap()
+        XCTAssertTrue(visible(app, "Vélo 20449"), "the bike page opens")
+        XCTAssertFalse(app.buttons["Réserver"].exists || app.buttons["Déverrouiller"].exists, "no booking nor unlock without the account")
+    }
+
     func testATripLeadsToTheFreePlacesFromAnyPage() {
         let app = launch("ongoingTrips")
         let find = app.buttons["Trouver une place"]

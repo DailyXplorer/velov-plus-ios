@@ -105,6 +105,9 @@ final class ChangedScreensUITests: XCTestCase {
 
     func testBookingWithoutAccount() { capture("bookingWithoutAccount", "51-booking-without-account", until: "Déverrouiller", wait: 4) }
 
+    func testAccountFailureKeepsTheMap() { capture("pageFailure", "38-page-failure", until: "Rechercher une station", wait: 6) }
+    func testAccountFailureOnTrips() { capture("tripsFailure", "38b-trips-failure", until: "Votre compte est momentanément indisponible.", wait: 2) }
+
     func testLeaveAlert() {
         let app = XCUIApplication()
         app.launchArguments = ["-VelovSample", "YES", "-VelovScreen", "profilePage"]

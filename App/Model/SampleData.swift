@@ -146,7 +146,7 @@ struct SampleService: VelovService {
     func dashboard() async throws -> Dashboard {
         account()
         if screen == .expiredSession { throw VelovError(.expired, Messages.sessionExpired) }
-        if screen == .pageFailure || screen == .bookingWithoutAccount { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
+        if screen?.failsAccount == true { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
         var data = SampleData.dashboard
         if screen == .stationsEmptyFilter { data.profile.favorites = [] }
         if screen == .bigBalance { data.rewards.balance = 128_450; data.rewards.total = 254_300 }

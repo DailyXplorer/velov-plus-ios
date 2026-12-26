@@ -46,6 +46,9 @@ final class ChangedScreensUITests: XCTestCase {
     func testStats() { capture("stats", "16a-stats", until: "Minutes à vélo", wait: 5) }
     func testStatsBike() { capture("statsBike", "16f-stats-bike-sheet", until: "Vélo", wait: 5) }
     func testHeatmapTip() { capture("statsHeatTip", "16i-stats-heatmap-tooltip", until: "Horaires de départ", wait: 6) }
+    func testTrips() { capture("trips", "02-trips", until: "Trajet de Bellecour") }
+    func testTripsUnknown() { capture("tripsUnknown", "02b-trips-unknown", until: "Trajet depuis Bellecour") }
+    func testTripPage() { capture("tripSheet", "03-trip", until: "Vélo 20449") }
     func testTripEnded() { capture("tripEnded", "17-trip-ended", until: "Plus tard", wait: 5) }
     func testOngoingBanner() throws {
         let app = launch("ongoingBanner", until: "Trajet en cours")

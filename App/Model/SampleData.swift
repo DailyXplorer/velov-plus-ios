@@ -149,6 +149,11 @@ struct SampleService: VelovService {
         if screen?.failsAccount == true { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
         var data = SampleData.dashboard
         if screen == .stationsEmptyFilter { data.profile.favorites = [] }
+        if screen == .tripsUnknown {
+            data.trips?[0].endStation = nil
+            data.trips?[1].startStation = nil
+            data.trips?[1].endStation = nil
+        }
         if screen == .noSubscription { data.subscription = .none }
         if screen == .bigBalance { data.rewards.balance = 128_450; data.rewards.total = 254_300 }
         guard riding else { return data }

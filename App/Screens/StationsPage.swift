@@ -21,13 +21,17 @@ struct StationsPage: View {
     @State private var cardHeight: CGFloat = 0
     @State private var toolbarBand: CGFloat = 0
     @State private var filtered: [Station] = []
+    @State private var found: [Station] = []
+    @State private var rankedQuery = ""
+    @State private var allFound = false
+    @State private var resultsHeight: CGFloat = 0
 
     private var stations: [Station] { model.stations.value?.stations ?? [] }
     private var favorites: Set<Int> { Set(model.favorites) }
     private var here: GeoPoint? { position.map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) } }
     private var ranking: StationRanking { StationRanking(stations: stations, query: query, filter: filter, favorites: favorites, here: here) }
 
-    private var selected: Station? { filtered.first { $0.id == selectedId } }
+    private var selected: Station? { query.isEmpty ? filtered.first { $0.id == selectedId } : nil }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -40,12 +44,15 @@ struct StationsPage: View {
             let ranking = ranking
             let ranked = await Task.detached(priority: .userInitiated) { ranking.ranked() }.value
             if !Task.isCancelled {
-                filtered = ranked
+                filtered = ranked.visible
+                found = ranked.found
                 rankedFilter = ranking.filter
-                if let id = selectedId, !ranked.contains(where: { $0.id == id }) { selectedId = nil }
+                rankedQuery = ranking.query
+                if let id = selectedId, !ranked.visible.contains(where: { $0.id == id }) { selectedId = nil }
             }
         }
         .onLeaving(.stations) { searching = false }
+        .onChange(of: query) { allFound = false }
         .onChange(of: model.stationsPending) { resume() }
         .task {
             if model.snapshot == .stationSheet || model.snapshot == .guestStationSheet || model.snapshot?.opensBikes == true {
@@ -120,7 +127,7 @@ struct StationsPage: View {
                         .padding(Space.cardCompact)
                         .ringed(RoundedRectangle(cornerRadius: floatingRadius, style: .continuous))
                 }
-                if !query.isEmpty, model.stations.value != nil { results }
+                if !query.isEmpty, !rankedQuery.isEmpty, model.stations.value != nil { results.padding(.bottom, clearance) }
                 if query.isEmpty, filter != .all, rankedFilter == filter, filtered.isEmpty, model.stations.value != nil { emptyFilter }
             }
             .padding(.horizontal, Layout.margin)
@@ -163,39 +170,41 @@ struct StationsPage: View {
     }
 
     private var results: some View {
-        let shown = Array(filtered.prefix(6))
         let shape = RoundedRectangle(cornerRadius: floatingRadius, style: .continuous)
-        return VStack(spacing: 0) {
-            ForEach(shown) { station in
-                Button {
-                    query = ""
-                    searching = false
-                    select(station.id)
-                } label: {
-                    VStack(alignment: .leading, spacing: Space.pair) {
-                        HStack(spacing: Space.label) {
-                            Text(station.name).typo(.body(.base, medium: true)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                            if favorites.contains(station.number) { Icon(.star, .fill, size: 16).foregroundStyle(Palette.red) }
-                            Spacer(minLength: 0)
-                            Icon(.caretRight, .light, size: 16).foregroundStyle(Palette.inkSoft)
-                        }
-                        HStack(spacing: Space.label) {
-                            Text(verbatim: "\(here.map { "\(formatDistance(haversine($0, station.point))) · " } ?? "")N°\u{a0}\(station.number)")
-                                .typo(.body(.meta)).foregroundStyle(Palette.inkSoft)
-                            if !station.open { Text("Fermée").typo(.caps(.label)).foregroundStyle(Palette.inkSoft) }
-                        }
+        let others = min(found.count, Self.mostFound) - Self.firstFound
+        return ScrollView {
+            LazyVStack(spacing: 0) {
+                ForEach(found.prefix(allFound ? Self.mostFound : Self.firstFound)) { station in
+                    Button {
+                        query = ""
+                        searching = false
+                        select(station.id)
+                    } label: {
+                        FoundStation(station: station, favorite: favorites.contains(station.number), distance: here.map { formatDistance(haversine($0, station.point)) })
                     }
-                    .padding(.horizontal, Space.row).padding(.vertical, Space.row)
-                    .contentShape(Rectangle())
+                    .buttonStyle(.row(bleed: 0))
                 }
-                .buttonStyle(.row(bleed: 0))
+                if !allFound, others > 0 {
+                    TextLink(title: "Voir \(others) autre\(others > 1 ? "s" : "") station\(others > 1 ? "s" : "")") {
+                        searching = false
+                        allFound = true
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Space.row)
+                }
+                if found.isEmpty { Text("Aucune station ne correspond à votre recherche.").typo(.body(.small)).foregroundStyle(Palette.inkSoft).frame(maxWidth: .infinity, alignment: .leading).padding(Space.row) }
             }
-            if shown.isEmpty { Text("Aucune station ne correspond à votre recherche.").typo(.body(.small)).foregroundStyle(Palette.inkSoft).frame(maxWidth: .infinity, alignment: .leading).padding(Space.row) }
+            .padding(Space.label)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { resultsHeight = $0 }
         }
-        .padding(Space.label)
+        .frame(maxHeight: resultsHeight)
+        .scrollDismissesKeyboard(.immediately)
         .clipShape(shape)
         .ringed(shape)
     }
+
+    private static let firstFound = 6
+    private static let mostFound = 60
 
     private func select(_ id: String) {
         Haptics.selection()
@@ -248,5 +257,64 @@ struct StationsPage: View {
         let padX = max(rect.width * 0.25, 400), padY = max(rect.height * 0.2, 400)
         rect = MKMapRect(x: rect.minX - padX, y: rect.minY - padY, width: rect.width + 2 * padX, height: rect.height + 2 * padY)
         withAnimation(still ? nil : Motion.camera) { camera = .rect(rect) }
+    }
+}
+
+private struct FoundStation: View {
+    let station: Station
+    let favorite: Bool
+    let distance: String?
+
+    private var bikes: String {
+        let electrical = station.electrical > 0 ? " dont \(station.electrical)\u{a0}électrique\(station.electrical > 1 ? "s" : "")" : ""
+        return "\(station.bikes)\u{a0}vélo\(station.bikes > 1 ? "s" : "")\(electrical)"
+    }
+    private var stands: String { "\(station.stands)\u{a0}place\(station.stands > 1 ? "s" : "")" }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Space.pair) {
+            HStack(spacing: Space.label) {
+                Text(station.name).typo(.body(.base, medium: true)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                if favorite { Icon(.star, .fill, size: 16).foregroundStyle(Palette.red).accessibilityLabel("Favorite") }
+                Spacer(minLength: 0)
+                Icon(.caretRight, .light, size: 16).foregroundStyle(Palette.inkSoft)
+            }
+            supply.typo(.body(.meta)).foregroundStyle(Palette.inkSoft)
+        }
+        .padding(.horizontal, Space.row).padding(.vertical, Space.cards)
+        .contentShape(Rectangle())
+        .accessibilityElement(children: .combine)
+    }
+
+    @ViewBuilder
+    private var supply: some View {
+        if station.open {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: Space.cards) {
+                    fact(.personSimpleBike, bikes)
+                    fact(.letterCircleP, stands)
+                    if let distance { Text(distance).fixedSize() }
+                }
+                VStack(alignment: .leading, spacing: Space.pair) {
+                    fact(.personSimpleBike, bikes)
+                    HStack(spacing: Space.cards) {
+                        fact(.letterCircleP, stands)
+                        if let distance { Text(distance).fixedSize() }
+                    }
+                }
+            }
+        } else {
+            HStack(spacing: Space.cards) {
+                Text("Fermée")
+                if let distance { Text(distance) }
+            }
+        }
+    }
+
+    private func fact(_ icon: IconName, _ text: String) -> some View {
+        HStack(spacing: Space.pair) {
+            Icon(icon, .light, size: 15)
+            Text(text).fixedSize()
+        }
     }
 }

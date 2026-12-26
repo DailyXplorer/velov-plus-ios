@@ -48,6 +48,7 @@ struct RateBike: View {
             }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Note du vélo")
+            // Les étoiles s’affichent sans texte : le sens de la note n’est donné qu’à VoiceOver.
             .accessibilityValue(stars.map { "\($0) étoile\($0 > 1 ? "s" : "") sur 5, \(StarRating.labels[$0]!)" } ?? "Aucune étoile")
             .accessibilityAdjustableAction { direction in
                 guard !sending else { return }
@@ -59,9 +60,6 @@ struct RateBike: View {
                 refused = nil
             }
             .padding(.top, Space.label)
-            Text(stars.flatMap { StarRating.labels[$0] } ?? "Touchez une étoile")
-                .typo(.body(.lead)).foregroundStyle(stars == nil ? Palette.inkSoft : Palette.ink)
-                .frame(minHeight: 22).padding(.top, Space.pair)
             if let failure {
                 FailureBlock(message: failure.message ?? Messages.ratingUnconfirmed, uncertain: uncertain != nil)
                     .padding(.top, Space.label)

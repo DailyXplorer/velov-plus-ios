@@ -4,7 +4,7 @@ import XCTest
 final class ToastTests: XCTestCase {
     func testANewToastReplacesTheShownOne() {
         var slot = ToastSlot()
-        let first = slot.show("Position introuvable pour le moment.")
+        let first = slot.show("Votre position est introuvable pour le moment.")
         let second = slot.show("Les vélos de cette station sont momentanément indisponibles.")
         XCTAssertNotEqual(first.id, second.id)
         XCTAssertEqual(slot.current, second)

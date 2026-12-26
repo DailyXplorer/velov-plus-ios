@@ -185,7 +185,7 @@ struct StatsView: View {
             if !stats.complete { Text("Historique partiel").typo(.body(.meta)).foregroundStyle(Palette.inkSoft).padding(.top, Space.pair) }
             Headline(data: data, balance: stats.balance)
             if data.trips == 0 {
-                StateView(stats.all.trips > 0 ? "Aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet.")
+                StateView(stats.all.trips > 0 ? "Vous n’avez fait aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet.")
             } else {
                 Panel(title: data.unit == .day ? "Temps à vélo par jour" : "Temps à vélo par mois", tips: true) { MinutesChart(data: data, focus: $focus) }.id("panel-charts")
                 Panel(title: "Horaires de départ", tips: true) { Heatmap(data: data, focus: $focus) }.id("panel-heatmap")

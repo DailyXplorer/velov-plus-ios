@@ -26,7 +26,7 @@ final class ChangedScreensUITests: XCTestCase {
     func testStationCardLong() { capture("stationSheetLong", "04b-stations-sheet-long", until: "Part-Dieu Villette") }
     func testBikeList() { capture("bikeList", "05-bike-list", until: "Actualiser les vélos") }
     func testBikePage() { capture("bikeSheet", "06-bike-sheet", until: "Vélo 20449") }
-    func testPoints() { capture("points", "07-points", until: "Solde actuel") }
+    func testPoints() { capture("points", "07-points", until: "Solde") }
     func testBookingBanner() { capture("bookingBanner", "09-booking-banner", until: "Vélo réservé") }
     func testBookingLockScreen() { capture("liveActivityLock", "10-live-activity-lock", until: "Vélo 20449") }
     func testTripIsland() { capture("tripActivityIsland", "11b-trip-activity-island", until: "Vélo 20449") }
@@ -87,7 +87,7 @@ final class ChangedScreensUITests: XCTestCase {
     func testGuestRefusedWhileTheSessionStaysStored() {
         let app = launch("guestFailed", until: "Continuer sans compte")
         app.buttons["Continuer sans compte"].tap()
-        XCTAssertTrue(app.staticTexts["Impossible de continuer sans compte. Réessayez."].waitForExistence(timeout: 10), "a failed forget says so")
+        XCTAssertTrue(app.staticTexts["Le mode sans compte n’a pas pu s’ouvrir. Réessayez."].waitForExistence(timeout: 10), "a failed forget says so")
         XCTAssertTrue(app.buttons["Continuer sans compte"].exists, "a failed forget stays on the login screen")
         sleep(1)
         shot("50c-guest-failed")

@@ -229,7 +229,7 @@ func periodLabel(_ receipt: Receipt) -> String {
     case let (start?, end?): "Du \(day(start)) au \(day(end))"
     case let (start?, nil): "Depuis le \(day(start))"
     case let (nil, end?): "Jusqu’au \(day(end))"
-    default: "Dates inconnues"
+    default: "Les dates ne sont pas connues"
     }
 }
 

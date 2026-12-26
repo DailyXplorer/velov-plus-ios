@@ -78,7 +78,7 @@ func serverRefusal(_ html: String) -> String? {
 public func safeIAMURL(_ value: String, relativeTo base: URL? = nil) throws -> URL {
     guard let url = URL(string: value, relativeTo: base ?? URL(string: Cyclocity.iam))?.absoluteURL,
           url.scheme == "https", url.host == "iam.cyclocity.fr", url.port == nil, url.path.hasPrefix("/realms/vls-default/") else {
-        throw VelovError(.protocol, "Connexion impossible. Réessayez dans un instant.")
+        throw VelovError(.protocol, Messages.loginLater)
     }
     return url
 }

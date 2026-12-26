@@ -15,7 +15,7 @@ struct OverviewPage: View {
             summary
             section("Stations", padding: Space.section) { mapCard }
             section("Derniers trajets", padding: Space.section, link: .trips) {
-                if let trips = data.trips { TripsList(trips: Array(trips.prefix(4))) } else { StateView("\(Messages.missing).", pending: model.refreshing) { Task { await model.manualRefresh() } } }
+                if let trips = data.trips { TripsList(trips: Array(trips.prefix(4))) } else { StateView("Vos trajets sont indisponibles pour le moment.", pending: model.refreshing) { Task { await model.manualRefresh() } } }
             }
         }
     }

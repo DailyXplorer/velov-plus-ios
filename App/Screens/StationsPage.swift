@@ -144,7 +144,7 @@ struct StationsPage: View {
     }
 
     private var emptyFilter: some View {
-        let message = Text("Aucune station pour ce filtre.").typo(.body(.small)).foregroundStyle(Palette.ink)
+        let message = Text("Aucune station ne correspond à ce filtre.").typo(.body(.small)).foregroundStyle(Palette.ink)
         let link = TextLink(title: "Toutes les stations") { filter = .all }.fixedSize()
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.cards) {
@@ -190,7 +190,7 @@ struct StationsPage: View {
                 }
                 .buttonStyle(.row(bleed: 0))
             }
-            if shown.isEmpty { Text("Aucune station trouvée.").typo(.body(.small)).foregroundStyle(Palette.inkSoft).frame(maxWidth: .infinity, alignment: .leading).padding(Space.row) }
+            if shown.isEmpty { Text("Aucune station ne correspond à votre recherche.").typo(.body(.small)).foregroundStyle(Palette.inkSoft).frame(maxWidth: .infinity, alignment: .leading).padding(Space.row) }
         }
         .padding(Space.label)
         .clipShape(shape)

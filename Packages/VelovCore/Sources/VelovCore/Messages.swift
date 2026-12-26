@@ -2,13 +2,13 @@ import Foundation
 
 public enum Messages {
     public static let releaseCodes: [String: String] = [
-        "trips.exception.bookings.already.reserved": "Vélo réservé par un autre usager. Choisissez-en un autre.",
-        "trips.exception.invalid.customer.maxBikesRented": "Impossible de libérer le vélo, un autre trajet est en cours.",
-        "kiwi.exception.customer.rent.time.limit": "Délai entre deux courses non écoulé.",
-        "kiwi.exception.customer.insuffisant.right": "Abonnement hors validité.",
+        "trips.exception.bookings.already.reserved": "Ce vélo est réservé par un autre usager. Choisissez-en un autre.",
+        "trips.exception.invalid.customer.maxBikesRented": "Vous avez déjà un trajet en cours. Terminez-le avant de prendre un autre vélo.",
+        "kiwi.exception.customer.rent.time.limit": "Il faut attendre un peu entre deux trajets. Réessayez dans quelques minutes.",
+        "kiwi.exception.customer.insuffisant.right": "Votre abonnement n’est pas valide en ce moment.",
         "kiwi.exception.customer.paymentmode.not.valid": "Veuillez mettre à jour votre mode de paiement.",
-        "kiwi.exception.no.release.bike": "Problème technique lors de la libération du vélo.",
-        "trips.exception.invalid.customer.credit": "Crédit du compte insuffisant pour libérer un vélo."
+        "kiwi.exception.no.release.bike": "Un problème technique empêche de libérer ce vélo.",
+        "trips.exception.invalid.customer.credit": "Le crédit de votre compte ne suffit pas pour prendre un vélo."
     ]
     public static let releaseStates: [String: String] = [
         "ABORT": "Le déverrouillage a été annulé.",
@@ -51,21 +51,24 @@ public enum Messages {
     public static let ratingUnconfirmed = "Vélo’v ne répond pas. La note a peut-être été enregistrée."
     public static let ratingUncertain = "Vélo’v n’a pas confirmé la note. Elle a peut-être été enregistrée."
     public static let ratingRefused = "Vélo’v a refusé cette note."
-    public static let bookingsUnreadable = "Les réservations en cours n’ont pas pu être lues."
+    public static let bookingsUnreadable = "Vos réservations n’ont pas pu être lues."
     public static let releaseFailed = "Le déverrouillage n’a pas abouti."
     public static let bookingFailed = "La réservation de votre vélo n’a pas fonctionné."
     public static let sessionRefused = "Votre session n’est plus valide. Reconnectez-vous."
     public static let sessionExpired = "Votre session a expiré. Reconnectez-vous."
     public static let loginRefused = "Vélo’v a refusé la connexion."
     public static let otherDevice = "Votre compte est déjà connecté sur un autre appareil. Déconnectez-le avant de réessayer."
-    public static let credentials = "Adresse e-mail ou code secret incorrect."
-    public static let remoteLogoutUnconfirmed = "Déconnexion effectuée. Vélo’v ne l’a pas encore confirmée."
-    public static let guestFailed = "Impossible de continuer sans compte. Réessayez."
+    public static let loginUnfinished = "La connexion n’a pas abouti. Réessayez."
+    public static let loginLater = "La connexion n’a pas abouti. Réessayez dans un instant."
+    public static let loginOffline = "La connexion n’a pas abouti. Vérifiez votre accès à Internet."
+    public static let credentials = "L’adresse e-mail ou le code secret est incorrect."
+    public static let remoteLogoutUnconfirmed = "La déconnexion est faite sur ce téléphone, mais Vélo’v ne l’a pas encore confirmée."
+    public static let guestFailed = "Le mode sans compte n’a pas pu s’ouvrir. Réessayez."
     public static let missing = "Indisponible pour le moment"
     public static let stationsUnavailable = "Les stations sont momentanément indisponibles."
     public static let stationBikesUnavailable = "Les vélos de cette station sont momentanément indisponibles."
     public static let bikeUnavailable = "Ce vélo est momentanément indisponible."
-    public static let refreshFailed = "Actualisation impossible pour le moment."
+    public static let refreshFailed = "L’actualisation n’a pas abouti. Réessayez dans un instant."
     public static let accountUnavailable = "Certaines informations Vélo’v ne sont pas disponibles pour le moment."
     public static let soon = "Bientôt disponible"
 }

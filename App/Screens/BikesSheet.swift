@@ -60,7 +60,7 @@ struct BikesSheet: View {
                             }
                         }
                     } else {
-                        StateView("Aucun vélo à cette station.")
+                        StateView("Il n’y a aucun vélo à cette station.")
                     }
                 }
             }
@@ -167,7 +167,7 @@ struct BikesSkeleton: View {
         let count = station.mechanical + station.electrical
         let picks = (station.mechanical > 0 ? 1 : 0) + (station.electrical > 0 ? 1 : 0)
         if count == 0 {
-            StateView("Aucun vélo à cette station.").ghost()
+            StateView("Il n’y a aucun vélo à cette station.").ghost()
         } else {
             VStack(spacing: 0) {
                 ForEach(0..<count, id: \.self) { index in
@@ -407,7 +407,7 @@ struct BikeSheetSkeleton: View {
                 DetailRow(label: "Note") {
                     VStack(alignment: .trailing, spacing: Space.pair) {
                         HStack(spacing: Space.label) { Stars(value: 4.5); Text(verbatim: "4,5/5") }.ghost()
-                        Text(verbatim: "12 avis · Dernier avis il y a 3 j").typo(.caps(.tag)).ghost()
+                        Text(verbatim: "12 avis · Dernier avis il y a 3 jours").typo(.caps(.tag)).ghost()
                     }
                 }
                 DetailRow(label: "Dernier trajet") { ghostDate }
@@ -422,7 +422,7 @@ struct BikeSheetSkeleton: View {
 
     private var ghostDate: some View {
         VStack(alignment: .trailing, spacing: Space.pair) {
-            Text(verbatim: "Il y a 2 h").ghost()
+            Text(verbatim: "Il y a 2 heures").ghost()
             Text(verbatim: "12 oct. 2026, 08:42").typo(.caps(.tag)).ghost()
         }
     }

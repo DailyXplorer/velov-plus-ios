@@ -41,14 +41,15 @@ public func upcomingText(_ next: Date?, relative: Bool = true, now: Date = Date(
 private func avoidReasons(_ bike: Bike, _ now: Date) -> [String] {
     var reasons: [String] = []
     let idle = hoursSince(bike.lastTripAt, now)
-    if bike.isReserved { reasons.append("Réservé") }
+    if bike.isReserved { reasons.append("Ce vélo est déjà réservé") }
     if let status = bike.status, status != "AVAILABLE" {
-        reasons.append(bike.statusLabel.map { $0.isEmpty ? "Indisponible" : "Indisponible (\($0))" } ?? "Indisponible")
+        let label = bike.statusLabel ?? ""
+        reasons.append(label.isEmpty ? "Ce vélo est indisponible" : "Ce vélo est indisponible (\(label.prefix(1).lowercased() + label.dropFirst()))")
     }
-    if let rating = bike.rating, rating.value < 60, rating.count >= 5 { reasons.append("Note basse (\(outOfFive(rating.value))/5)") }
-    if isCheckOverdue(bike, now: now) { reasons.append("Contrôle en retard") }
-    if bike.type == .electrical, let battery = bike.batteryPercent, battery < 20 { reasons.append("Batterie faible (\(battery) %)") }
-    if let idle, idle > 72 { reasons.append("Pas utilisé depuis \(Int((idle / 24).rounded(.down))) j") }
+    if let rating = bike.rating, rating.value < 60, rating.count >= 5 { reasons.append("Ce vélo est mal noté (\(outOfFive(rating.value))/5)") }
+    if isCheckOverdue(bike, now: now) { reasons.append("Le contrôle de ce vélo est en retard") }
+    if bike.type == .electrical, let battery = bike.batteryPercent, battery < 20 { reasons.append("La batterie est faible (\(battery)\u{a0}%)") }
+    if let idle, idle > 72 { reasons.append("Ce vélo n’a pas été utilisé depuis \(Int((idle / 24).rounded(.down)))\u{a0}jours") }
     return reasons
 }
 

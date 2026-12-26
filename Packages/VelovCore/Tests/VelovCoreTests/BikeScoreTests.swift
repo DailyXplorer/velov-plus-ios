@@ -20,12 +20,13 @@ final class BikeScoreTests: XCTestCase {
 
     func testEachDoubtfulConditionIsEnoughToAvoidABikeWithItsReason() {
         let cases: [((inout Bike) -> Void, String)] = [
-            ({ $0.rating = .init(value: 56, count: 5, lastAt: nil) }, "Note basse (2,8/5)"),
-            ({ $0.nextCheckAt = self.hoursAgo(31 * 24) }, "Contrôle en retard"),
-            ({ $0.type = .electrical; $0.batteryPercent = 12 }, "Batterie faible (12 %)"),
-            ({ $0.lastTripAt = self.hoursAgo(4 * 24 + 3) }, "Pas utilisé depuis 4 j"),
-            ({ $0.status = "RENTED"; $0.statusLabel = "En location" }, "Indisponible (En location)"),
-            ({ $0.isReserved = true }, "Réservé")
+            ({ $0.rating = .init(value: 56, count: 5, lastAt: nil) }, "Ce vélo est mal noté (2,8/5)"),
+            ({ $0.nextCheckAt = self.hoursAgo(31 * 24) }, "Le contrôle de ce vélo est en retard"),
+            ({ $0.type = .electrical; $0.batteryPercent = 12 }, "La batterie est faible (12\u{a0}%)"),
+            ({ $0.lastTripAt = self.hoursAgo(4 * 24 + 3) }, "Ce vélo n’a pas été utilisé depuis 4\u{a0}jours"),
+            ({ $0.status = "RENTED"; $0.statusLabel = "En location" }, "Ce vélo est indisponible (en location)"),
+            ({ $0.status = "RENTED"; $0.statusLabel = nil }, "Ce vélo est indisponible"),
+            ({ $0.isReserved = true }, "Ce vélo est déjà réservé")
         ]
         for (change, reason) in cases {
             let result = only(bike(1, change))
@@ -87,7 +88,7 @@ final class BikeScoreTests: XCTestCase {
         XCTAssertEqual(plain(past?.detail), "Prévu le 12 oct. 2026")
         XCTAssertEqual(upcomingText(date("2026-10-12T07:25:00Z"), relative: false, now: now), past)
         let soon = upcomingText(date("2026-10-30T15:47:00Z"), now: now)
-        XCTAssertEqual(plain(soon?.value), "Dans 2 j")
+        XCTAssertEqual(plain(soon?.value), "Dans 2 jours")
         XCTAssertEqual(plain(soon?.detail), "30 oct. 2026, 16:47")
         let review = upcomingText(date("2026-12-03T10:00:00Z"), relative: false, now: now)
         XCTAssertEqual(plain(review?.value), "3 déc. 2026")

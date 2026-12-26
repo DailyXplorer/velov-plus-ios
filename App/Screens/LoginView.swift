@@ -74,7 +74,7 @@ struct LoginView: View {
                 code = ""
             } catch {
                 Haptics.refused()
-                model.showToast(LoadFailure(error, "Connexion impossible. Vérifiez votre connexion Internet.").message)
+                model.showToast(LoadFailure(error, Messages.loginOffline).message)
             }
         }
     }

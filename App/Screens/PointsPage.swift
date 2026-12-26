@@ -13,7 +13,7 @@ struct PointsPage: View {
         let invite = rewards.rules.first { $0.name == "PROMOCODE" }
         VStack(alignment: .leading, spacing: 0) {
             EqualCells(spacing: Space.cards) {
-                PointsFigure(icon: .starFour, label: "Solde actuel", value: rewards.balance.map { formatNumber($0) } ?? "—")
+                PointsFigure(icon: .starFour, label: "Solde", value: rewards.balance.map { formatNumber($0) } ?? "—")
                 PointsFigure(icon: .trendUp, label: "Total gagné", value: rewards.total.map { formatNumber($0) } ?? "—")
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -37,7 +37,7 @@ struct PointsPage: View {
                                 amount: "\(movement.amount > 0 ? "+" : "")\(formatNumber(movement.amount))", credit: movement.amount > 0)
                     Hairline()
                 }
-                if rewards.movements.isEmpty { StateView("Aucun mouvement de points.") }
+                if rewards.movements.isEmpty { StateView("Vous n’avez pas encore gagné ni dépensé de points.") }
                 if rewards.movements.count > limit {
                     PillButton("Voir plus", variant: .secondary) { limit += 12 }.frame(maxWidth: .infinity).padding(.vertical, Space.actions)
                 }
@@ -71,7 +71,7 @@ struct PointsSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             EqualCells(spacing: Space.cards) {
-                PointsFigure(icon: .starFour, label: "Solde actuel", value: "0").skeleton()
+                PointsFigure(icon: .starFour, label: "Solde", value: "0").skeleton()
                 PointsFigure(icon: .trendUp, label: "Total gagné", value: "0").skeleton()
             }
             .fixedSize(horizontal: false, vertical: true)

@@ -7,6 +7,8 @@ private let tripFilters: [SelectOption<TripFilter>] = [
     .init(value: .all, label: "Tous les vélos"), .init(value: .mechanical, label: "Vélos mécaniques"), .init(value: .electrical, label: "Vélos électriques")
 ]
 
+private let noTrips = "Vous n’avez pas encore fait de trajet."
+
 struct TripsPage: View {
     let data: Dashboard
     @Environment(AppModel.self) private var model
@@ -26,7 +28,7 @@ struct TripsPage: View {
                 .zIndex(1)
                 .onChange(of: filter) { limit = 10 }
                 TripsList(trips: Array(trips.prefix(limit)),
-                          emptyText: filter == .all ? "Aucun trajet." : "Aucun trajet pour ce type de vélo.")
+                          emptyText: filter == .all ? noTrips : "Vous n’avez fait aucun trajet avec ce type de vélo.")
                 if trips.count > limit {
                     PillButton("Voir plus", variant: .secondary) { limit += 10 }.frame(maxWidth: .infinity).padding(.vertical, Space.actions)
                 }
@@ -34,7 +36,7 @@ struct TripsPage: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 StatsLink()
-                StateView("\(Messages.missing).", pending: model.refreshing) { Task { await model.manualRefresh() } }
+                StateView("Vos trajets sont indisponibles pour le moment.", pending: model.refreshing) { Task { await model.manualRefresh() } }
             }
         }
     }
@@ -86,7 +88,7 @@ struct GhostTrips: View {
 
 struct TripsList: View {
     let trips: [Trip]
-    var emptyText = "Aucun trajet."
+    var emptyText = noTrips
 
     var body: some View {
         VStack(spacing: 0) {

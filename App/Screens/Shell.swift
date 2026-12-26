@@ -477,7 +477,7 @@ struct PageScaffold: View {
             VStack(alignment: .leading, spacing: 0) {
                 Header(title: page.title).id("page-top")
                 VStack(alignment: .leading, spacing: 0) {
-                    BookingBanners()
+                    Banners()
                     switch model.phase {
                     case .ready(let data):
                         DataNotice(warnings: data.warnings)
@@ -541,19 +541,69 @@ struct DataNotice: View {
     }
 }
 
-struct BookingBanners: View {
+struct Banners: View {
     var bottom = Space.actions
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        ForEach(model.bookings) { booking in
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                let left = booking.endsAt.map { max(0, Int($0.timeIntervalSince(context.date).rounded())) }
-                if left != 0 {
-                    RedBanner(icon: .clock, value: left.map(clock), label: left.map { "Vélo réservé, \(max(1, $0 / 60))\u{a0}min restantes" } ?? "Vélo réservé",
-                              pill: Place(booking) == nil ? nil : OnRedPill(icon: .lockOpen, title: "Déverrouiller") { model.sheet = .unlock(booking) })
-                    .padding(.bottom, bottom)
+        VStack(spacing: Space.cards) {
+            if let trip = model.dashboard?.ongoing?.first { OngoingBanner(trip: trip) }
+            ForEach(model.bookings) { BookingBanner(booking: $0) }
+        }
+        .padding(.bottom, model.dashboard?.ongoing?.isEmpty == false || !model.bookings.isEmpty ? bottom : 0)
+    }
+}
+
+struct BookingBanner: View {
+    let booking: Booking
+    @Environment(AppModel.self) private var model
+
+    private var bike: String? { booking.bikeNumber.map { "Vélo \($0)" } }
+    private var place: String? {
+        let parts = [bike, booking.standNumber.map { "Borne \($0)" }].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let left = booking.endsAt.map { max(0, Int($0.timeIntervalSince(context.date).rounded())) }
+            if left == 0 {
+                Text(verbatim: "Votre réservation a expiré. \(booking.bikeNumber.map { "Le vélo \($0)" } ?? "Ce vélo") est de nouveau disponible pour tout le monde.")
+                    .typo(.body(.base)).foregroundStyle(Palette.ink)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .card(.mist, compact: true)
+            } else {
+                RedBanner(icon: .clock, value: left.map(clock), label: left.map { "Vélo réservé, \(($0 + 59) / 60)\u{a0}min restantes" } ?? "Vélo réservé",
+                          title: booking.stationName, detail: place) {
+                    if Place(booking) != nil { OnRedPill(icon: .lockOpen, title: "Déverrouiller") { model.sheet = .unlock(booking) } }
                 }
+            }
+        }
+    }
+}
+
+private func elapsedClock(_ seconds: Int) -> String {
+    seconds < 3600 ? clock(seconds) : String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
+}
+
+struct OngoingBanner: View {
+    let trip: Trip
+    @Environment(AppModel.self) private var model
+
+    private var since: String? {
+        guard let started = trip.startedAt else { return trip.startStation }
+        return "Vélo pris à \(formatDate(started, .time))\(trip.startStation.map { " à \($0)" } ?? "")"
+    }
+
+    var body: some View {
+        TimelineView(.periodic(from: .now, by: 1)) { context in
+            let elapsed = trip.startedAt.map { max(0, Int(context.date.timeIntervalSince($0).rounded())) }
+            RedBanner(icon: .personSimpleBike, value: elapsed.map(elapsedClock),
+                      label: elapsed.map { "Trajet en cours depuis \(max(1, $0 / 60))\u{a0}min" } ?? "Trajet en cours",
+                      title: "Trajet en cours", detail: since) {
+                OnRedPill(title: "Trouver une place") { model.findStand() }
+                OnRedPill(title: "15 minutes de plus") { model.sheet = .via }
             }
         }
     }

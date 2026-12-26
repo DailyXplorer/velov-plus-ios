@@ -36,7 +36,7 @@ struct StationsPage: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Header(title: "Stations")
-            BookingBanners(bottom: Space.cards)
+            Banners(bottom: Space.cards)
                 .padding(.horizontal, Layout.margin)
             map
         }
@@ -54,6 +54,14 @@ struct StationsPage: View {
         .onLeaving(.stations) { searching = false }
         .onChange(of: query) { allFound = false }
         .onChange(of: model.stationsPending) { resume() }
+        .onChange(of: model.standsWanted, initial: true) { _, wanted in
+            guard wanted else { return }
+            model.standsWanted = false
+            query = ""
+            searching = false
+            selectedId = nil
+            filter = .stands
+        }
         .task {
             if model.snapshot == .stationSheet || model.snapshot == .guestStationSheet || model.snapshot?.opensBikes == true {
                 try? await Task.sleep(nanoseconds: 600_000_000)

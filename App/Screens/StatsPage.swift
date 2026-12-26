@@ -88,7 +88,7 @@ struct StatsPage: View {
     var body: some View {
         ScrollViewReader { proxy in
             PushedPage("Statistiques", refresh: { await load(refresh: true) }) {
-                BookingBanners()
+                Banners()
                 switch state {
                 case .loading: skeleton
                 case .failed(let failure):

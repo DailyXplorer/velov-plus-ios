@@ -11,7 +11,6 @@ struct OverviewPage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if let ongoing = data.ongoing?.first { OngoingBanner(trip: ongoing) }
             summary
             section("Stations", padding: Space.section) { mapCard }
             section("Derniers trajets", padding: Space.section, link: .trips) {
@@ -112,24 +111,5 @@ struct OverviewSkeleton: View {
             OverviewSection(title: "Derniers trajets", padding: Space.section, ghost: true, link: {}) { GhostTrips(rows: 4) }
         }
         .accessibilityLabel("Chargement du compte")
-    }
-}
-
-private func elapsedClock(_ seconds: Int) -> String {
-    seconds < 3600 ? clock(seconds) : String(format: "%d:%02d:%02d", seconds / 3600, seconds / 60 % 60, seconds % 60)
-}
-
-struct OngoingBanner: View {
-    let trip: Trip
-    @Environment(AppModel.self) private var model
-
-    var body: some View {
-        TimelineView(.periodic(from: .now, by: 1)) { context in
-            let elapsed = trip.startedAt.map { max(0, Int(context.date.timeIntervalSince($0).rounded())) }
-            RedBanner(icon: .personSimpleBike, value: elapsed.map(elapsedClock),
-                      label: elapsed.map { "Trajet en cours depuis \(max(1, $0 / 60))\u{a0}min" } ?? "Trajet en cours",
-                      pill: OnRedPill(icon: .timer, title: "15 minutes de plus") { model.sheet = .via })
-            .padding(.bottom, Layout.margin)
-        }
     }
 }

@@ -165,6 +165,16 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["J’ai mon vélo"].waitForNonExistence(timeout: 5), "the countdown closes")
     }
 
+    func testATripLeadsToTheFreePlacesFromAnyPage() {
+        let app = launch("ongoingTrips")
+        let find = app.buttons["Trouver une place"]
+        XCTAssertTrue(find.waitForExistence(timeout: 30), "the trip banner shows on Trajets")
+        find.tap()
+        XCTAssertTrue(app.textFields["Rechercher une station"].waitForExistence(timeout: 10), "Stations opens")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".+, [0-9]+\u{a0}places? libres?")).firstMatch.waitForExistence(timeout: 10), "the pins count free places")
+        shot("find-a-place")
+    }
+
     func testARefusedBikeLeadsBackToTheListAndAnUncertainOneOnlyOffersToCheck() {
         let app = launch("bookRefused")
         let other = app.buttons["Choisir un autre vélo"]

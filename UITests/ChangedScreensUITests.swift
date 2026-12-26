@@ -28,6 +28,9 @@ final class ChangedScreensUITests: XCTestCase {
     func testBikePage() { capture("bikeSheet", "06-bike-sheet", until: "Vélo 20449") }
     func testPoints() { capture("points", "07-points", until: "Solde") }
     func testBookingBanner() { capture("bookingBanner", "09-booking-banner", until: "Vélo réservé") }
+    func testBookingOnStations() { capture("bookingStations", "09b-booking-stations", until: "Déverrouiller", wait: 5) }
+    func testBookingExpired() { capture("bookingExpired", "09c-booking-expired", until: "Votre réservation a expiré", wait: 2) }
+    func testTripOnTrips() { capture("ongoingTrips", "19c-ongoing-trips", until: "Trouver une place", wait: 2) }
     func testBookingLockScreen() { capture("liveActivityLock", "10-live-activity-lock", until: "Vélo 20449") }
     func testTripIsland() { capture("tripActivityIsland", "11b-trip-activity-island", until: "Vélo 20449") }
     func testUnlockConfirm() { capture("unlockConfirm", "12-unlock-confirm", until: "Confirmer", wait: 5) }
@@ -44,10 +47,11 @@ final class ChangedScreensUITests: XCTestCase {
         let app = launch("ongoingBanner", until: "Trajet en cours")
         sleep(4)
         shot("19-ongoing-banner")
-        try XCTSkipIf(app.windows.firstMatch.frame.width < 400, "the pill stacks under the clock on a small iPhone")
-        let clock = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Trajet en cours")).firstMatch.frame
-        let pill = app.buttons["15 minutes de plus"].firstMatch.frame
-        XCTAssertTrue(pill.minY < clock.midY && clock.midY < pill.maxY, "the trip clock and its pill share one row: clock \(clock), pill \(pill)")
+        try XCTSkipIf(app.windows.firstMatch.frame.width < 390, "the two buttons stack on a small iPhone")
+        let place = app.buttons["Trouver une place"].firstMatch.frame, more = app.buttons["15 minutes de plus"].firstMatch.frame
+        XCTAssertEqual(place.midY, more.midY, accuracy: 1, "the two trip buttons share one row")
+        XCTAssertEqual(place.width, more.width, accuracy: 1, "the two trip buttons have the same width")
+        XCTAssertGreaterThanOrEqual(place.height, 44)
     }
     func testOngoingBannerLong() { capture("ongoingLong", "19b-ongoing-banner-long", until: "Trajet en cours") }
     func testBikePushedFromTrip() { capture("bikePage", "20-bike-page", until: "Vélo 20449", wait: 5) }

@@ -55,6 +55,7 @@ enum SnapshotScreen: String {
     case tripDisputed
     case stationsStands, stationsElectrical, stationsUnknown
     case unlockReleased, unlockRefused, bookRefused, bookUncertain
+    case bookingExpired, bookingStations, ongoingTrips
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -62,9 +63,9 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .bikeOwnBooking].contains(self) }
+    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .bikeOwnBooking, .bookingExpired, .bookingStations].contains(self) }
 
-    var riding: Bool { [.ongoingBanner, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
+    var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
     var opensBikes: Bool { [.bikeList, .bikePush, .bikeSheet, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
 
@@ -101,6 +102,7 @@ final class AppModel {
     var leaving: Leave?
     var ratedHere: Set<String> = []
     var contactRequest: ContactRequest?
+    var standsWanted = false
     var foreground = true
     private(set) var toasts = ToastSlot()
     private(set) var guestFavorites: [Int] = []
@@ -149,15 +151,15 @@ final class AppModel {
         case .points?, .toggleDialog?, .inviteDialog?, .inviteCode?: page = .points
         case .stations?, .stationSheet?, .stationSheetLong?, .bikeList?, .bikeSheet?, .bookConfirm?, .bookRefused?, .bookUncertain?, .stationsSearch?, .stationsEmptyFilter?, .locationError?, .locationTimeout?,
              .bikeListFailure?, .bikeOwnBooking?, .dockWhileBikes?, .bikePush?: page = .stations
-        case .stationsFailure?, .stationsStands?, .stationsElectrical?, .stationsUnknown?: page = .stations
+        case .stationsFailure?, .stationsStands?, .stationsElectrical?, .stationsUnknown?, .bookingStations?: page = .stations
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
              .contactUncertain?: page = .account
-        case .tripDisputed?: page = .trips
+        case .tripDisputed?, .ongoingTrips?: page = .trips
         default: break
         }
         paths = Self.snapshotPaths(snapshot)
         if snapshot == .logoutDialog { sheet = .logout }
-        if snapshot?.riding == true, snapshot != .ongoingBanner { sheet = .via }
+        if snapshot?.riding == true, snapshot != .ongoingBanner, snapshot != .ongoingTrips { sheet = .via }
     }
 
     private static func snapshotPaths(_ snapshot: SnapshotScreen?) -> [Page: [Route]] {
@@ -412,6 +414,11 @@ final class AppModel {
         return true
     }
 
+    func findStand() {
+        guard select(.stations) || page == .stations else { return }
+        standsWanted = true
+    }
+
     func reselect(_ page: Page) {
         if unsaved == page, !operations.sending { return leave(.root(page)) }
         if paths[page]?.isEmpty == false, !operations.sending { paths[page] = [] }
@@ -518,6 +525,7 @@ final class AppModel {
         unsaved = nil
         leaving = nil
         contactRequest = nil
+        standsWanted = false
         ratedHere = []
         docked = []
         greeted = false

@@ -121,7 +121,7 @@ struct SampleService: VelovService {
     let screen: SnapshotScreen?
     var slow = false
 
-    private var booking: Booking? { screen?.withBooking == true || screen == .expiredSession || screen == .bookingWithoutAccount ? SampleData.booking() : nil }
+    private var booking: Booking? { screen?.withBooking == true || screen == .expiredSession || screen == .bookingWithoutAccount ? SampleData.booking(minutesLeft: screen == .bookingExpired ? 0 : 12.6) : nil }
     private var riding: Bool { screen?.riding == true || screen == .ongoingLong }
     func account() {
         precondition(screen?.asGuest != true, "An account request started while browsing without an account")

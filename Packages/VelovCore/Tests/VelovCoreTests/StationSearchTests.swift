@@ -65,6 +65,15 @@ final class StationSearchTests: XCTestCase {
         XCTAssertEqual(search([6001]), [6001, 5001, 7004])
     }
 
+    func testAPinShowsTheNumberItsFilterIsAboutAndSaysSo() {
+        let shown = station(1, "Perrache", bikes: 6, electrical: 1, stands: 12)
+        XCTAssertEqual([StationFilter.all, .favorites, .available, .electrical, .stands].map { PinMetric($0).count(shown) }, [7, 7, 7, 1, 12])
+        XCTAssertEqual(PinMetric.bikes.label(shown), "Perrache, 7\u{a0}vélos")
+        XCTAssertEqual(PinMetric.electrical.label(shown), "Perrache, 1\u{a0}vélo électrique")
+        XCTAssertEqual(PinMetric.stands.label(shown), "Perrache, 12\u{a0}places libres")
+        XCTAssertEqual(PinMetric.bikes.label(station(2, "Opéra", bikes: 0)), "Opéra, 0\u{a0}vélo")
+    }
+
     func testTypingNeverRemovesStationsFromTheMap() {
         let ranking = StationRanking(stations: named, query: "part dieu", filter: .all, favorites: [], here: nil).ranked()
         XCTAssertEqual(ranking.visible.count, named.count)

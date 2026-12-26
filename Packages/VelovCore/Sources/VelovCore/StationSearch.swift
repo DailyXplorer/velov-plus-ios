@@ -20,6 +20,36 @@ extension Station {
     }
 }
 
+public enum PinMetric: Equatable, Sendable {
+    case bikes, electrical, stands
+
+    public init(_ filter: StationFilter) {
+        self = switch filter {
+        case .electrical: .electrical
+        case .stands: .stands
+        case .all, .favorites, .available: .bikes
+        }
+    }
+
+    public func count(_ station: Station) -> Int {
+        switch self {
+        case .bikes: station.bikes
+        case .electrical: station.electrical
+        case .stands: station.stands
+        }
+    }
+
+    public func label(_ station: Station) -> String {
+        let count = count(station)
+        let noun = switch self {
+        case .bikes: count > 1 ? "vélos" : "vélo"
+        case .electrical: count > 1 ? "vélos électriques" : "vélo électrique"
+        case .stands: count > 1 ? "places libres" : "place libre"
+        }
+        return "\(station.name), \(count)\u{a0}\(noun)"
+    }
+}
+
 private let generic: Set<String> = ["gare", "station", "place", "rue", "metro", "quai", "avenue", "boulevard", "cours", "lyon", "velov", "de", "du", "des", "la", "le", "les", "l", "d"]
 private let sameWord = ["st": "saint", "ste": "sainte"]
 

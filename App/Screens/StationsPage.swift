@@ -60,8 +60,11 @@ struct StationsPage: View {
                 select("2002")
             }
             switch model.snapshot {
-            case .stationsSearch?: query = "Part"
+            case .stationsSearch?: query = "part dieu"
+            case .stationsUnknown?: query = "Vaise"
             case .stationsEmptyFilter?: filter = .favorites
+            case .stationsStands?: filter = .stands
+            case .stationsElectrical?: filter = .electrical
             case .locationError?: model.showToast(.denied)
             case .locationTimeout?: model.showToast(.timedOut)
             default: break
@@ -111,7 +114,7 @@ struct StationsPage: View {
 
     private var map: some View {
         ZStack(alignment: .top) {
-            StationMapView(stations: filtered, selected: selectedId, camera: $camera, showsUser: position != nil, onSelect: { select($0) }) {
+            StationMapView(stations: filtered, selected: selectedId, metric: PinMetric(filter), camera: $camera, showsUser: position != nil, onSelect: { select($0) }) {
                 searching = false
                 selectedId = nil
             }

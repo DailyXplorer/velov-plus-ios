@@ -53,6 +53,7 @@ enum SnapshotScreen: String {
     case ongoingLong
     case stationsFailure
     case tripDisputed
+    case stationsStands, stationsElectrical, stationsUnknown
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -143,7 +144,7 @@ final class AppModel {
         case .points?, .toggleDialog?, .inviteDialog?, .inviteCode?: page = .points
         case .stations?, .stationSheet?, .stationSheetLong?, .bikeList?, .bikeSheet?, .bookConfirm?, .stationsSearch?, .stationsEmptyFilter?, .locationError?, .locationTimeout?,
              .bikeListFailure?, .bikeOwnBooking?, .dockWhileBikes?, .bikePush?: page = .stations
-        case .stationsFailure?: page = .stations
+        case .stationsFailure?, .stationsStands?, .stationsElectrical?, .stationsUnknown?: page = .stations
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
              .contactUncertain?: page = .account
         case .tripDisputed?: page = .trips

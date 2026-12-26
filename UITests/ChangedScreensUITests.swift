@@ -21,6 +21,8 @@ final class ChangedScreensUITests: XCTestCase {
     }
 
     func testOverviewMap() { capture("overviewMap", "01b-overview-map", until: "Explorer les stations", wait: 5) }
+    func testOverview() { capture("overview", "01-overview", until: "Explorer les stations", wait: 5) }
+    func testNoSubscription() { capture("noSubscription", "01c-no-subscription", until: "Explorer les stations", wait: 5) }
     func testStationCard() { capture("stationSheet", "04-stations-sheet", until: "Bellecour") }
     func testStations() { capture("stations", "04a-stations", until: "Rechercher une station") }
     func testStationCardLong() { capture("stationSheetLong", "04b-stations-sheet-long", until: "Part-Dieu Villette") }

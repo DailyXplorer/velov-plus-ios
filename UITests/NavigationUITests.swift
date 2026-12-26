@@ -115,7 +115,7 @@ final class NavigationUITests: XCTestCase {
         let signIn = app.buttons["Se connecter"]
         XCTAssertTrue(signIn.waitForExistence(timeout: 30) && signIn.isHittable, "Se connecter is in the Stations header")
         XCTAssertTrue(visible(app, "Stations"))
-        for tab in ["Accueil", "Trajets", "Points", "Compte", "Mon compte"] {
+        for tab in ["Accueil", "Trajets", "Points", "Compte", "Se déconnecter"] {
             XCTAssertFalse(app.buttons[tab].exists, "a guest has no \(tab)")
         }
         shot("guest-stations")
@@ -163,6 +163,18 @@ final class NavigationUITests: XCTestCase {
         shot("booking-without-account")
         app.buttons["J’ai mon vélo"].tap()
         XCTAssertTrue(app.buttons["J’ai mon vélo"].waitForNonExistence(timeout: 5), "the countdown closes")
+    }
+
+    func testEveryTabOffersToRefreshAndToSignOut() {
+        let app = launch("overview")
+        XCTAssertTrue(app.buttons["Explorer les stations"].waitForExistence(timeout: 30))
+        for tab in ["Accueil", "Trajets", "Points", "Stations", "Compte"] {
+            tap(app, tab)
+            let refresh = app.buttons["Actualiser"].firstMatch, out = app.buttons["Se déconnecter"].firstMatch
+            XCTAssertTrue(out.waitForExistence(timeout: 5) && out.isHittable, "Se déconnecter is at the top of \(tab)")
+            XCTAssertEqual(refresh.frame.midY, out.frame.midY, accuracy: 1, "both buttons share one row on \(tab)")
+            XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Mis à jour à "), timeout: 5), "\(tab) says when it was read")
+        }
     }
 
     func testTheStationsStayOpenWithoutFavouriteNorBookingWhenTheAccountFails() {
@@ -230,7 +242,7 @@ final class NavigationUITests: XCTestCase {
         tap(app, "Écrire au service client", scroll: true)
         XCTAssertTrue(restart.waitForExistence(timeout: 10), "support asked from the disputed trip shows the uncertain message")
         tap(app, "Fermer")
-        tap(app, "Se déconnecter", scroll: true)
+        tap(app, "Se déconnecter")
         let title = header(app, "Se déconnecter\u{a0}?")
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         sleep(1)

@@ -57,7 +57,7 @@ enum SnapshotScreen: String {
     case unlockReleased, unlockRefused, bookRefused, bookUncertain
     case bookingExpired, bookingStations, ongoingTrips
     case bikeAvoid, bikeAvoidList
-    case tripsFailure, accountFailureStations, accountFailureBike
+    case tripsFailure, accountFailureStations, accountFailureBike, noSubscription
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 

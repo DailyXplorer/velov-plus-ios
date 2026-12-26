@@ -394,7 +394,10 @@ private struct Track {
 struct Header: View {
     let title: String
     @Environment(AppModel.self) private var model
-    private var fullName: String { model.dashboard.map { formatName("\($0.profile.firstName) \($0.profile.lastName)") } ?? "" }
+    private var freshAt: String? {
+        let date = title == Page.stations.title || model.accountFailure != nil ? model.stations.value?.updatedAt : model.dashboard?.updatedAt
+        return date.map { "Mis à jour à \(formatDate($0, .time))" }
+    }
     private var busy: Bool { model.refreshing || model.stationsPending }
 
     var body: some View {
@@ -410,9 +413,13 @@ struct Header: View {
 
     private func bar(wideSignIn: Bool) -> some View {
         HStack(spacing: Space.label) {
-            Text(title).typo(.title(.page)).foregroundStyle(Palette.ink).lineLimit(1).accessibilityAddTraits(.isHeader)
+            VStack(alignment: .leading, spacing: 0) {
+                Text(title).typo(.title(.page)).foregroundStyle(Palette.ink).lineLimit(1).accessibilityAddTraits(.isHeader)
+                Text(freshAt ?? "Mis à jour à 00:00").typo(.body(.small)).foregroundStyle(Palette.inkSoft).lineLimit(1)
+                    .opacity(freshAt == nil ? 0 : 1).accessibilityHidden(freshAt == nil)
+            }
             Spacer(minLength: 0)
-            FloatingCircleButton(label: "Actualiser", value: model.dashboard.map { "Actualisé à \(formatDate($0.updatedAt, .time))" }) {
+            FloatingCircleButton(label: "Actualiser") {
                 Task { await model.manualRefresh() }
             } content: {
                 Group {
@@ -438,12 +445,8 @@ struct Header: View {
                 .buttonStyle(.press)
                 .fixedSize()
             } else {
-                FloatingCircleButton(label: fullName.isEmpty ? "Mon compte" : "Mon compte, \(fullName)") { model.page = .account } content: {
-                    if let initial = model.dashboard.flatMap({ formatName($0.profile.firstName).first }) {
-                        Text(String(initial)).typo(.title(.small))
-                    } else {
-                        Icon(.userCircle, .light, size: 22)
-                    }
+                FloatingCircleButton(label: "Se déconnecter") { model.sheet = .logout } content: {
+                    Icon(.signOut, .light, size: Layout.glyph).foregroundStyle(Palette.inkSoft)
                 }
             }
         }
@@ -505,7 +508,7 @@ struct PageScaffold: View {
         case .overview: OverviewPage(data: data)
         case .trips: TripsPage(data: data)
         case .points: PointsPage(data: data)
-        case .account: AccountPage(data: data, onLogout: { model.sheet = .logout })
+        case .account: AccountPage(data: data)
         case .stations: EmptyView()
         }
     }

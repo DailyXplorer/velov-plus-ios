@@ -41,7 +41,7 @@ enum SampleData {
     ]
 
     static let dashboard = Dashboard(
-        profile: Profile(firstName: "camille", lastName: "martin", email: "camille@example.com", locked: false, complete: true,
+        profile: Profile(firstName: "jeanne", lastName: "doe", email: "contact@example.com", locked: false, complete: true,
                          phoneNumber: "+33600000000", address: "1 place de l’Exemple", addressComplement: nil, zipCode: "69002", city: "Lyon", country: "FR", favorites: [2002, 3001, 3003]),
         rewards: Rewards(balance: 85, total: 1240, autoSpend: true, movements: [
             RewardMovement(id: "m1", date: ago(1.2), label: "Vélo évalué", amount: 5),

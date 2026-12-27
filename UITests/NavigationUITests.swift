@@ -172,6 +172,26 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(app.buttons["J’ai mon vélo"].waitForNonExistence(timeout: 5), "the countdown closes")
     }
 
+    private func assertUnlockFoundWithoutCountdown(_ screen: String, _ check: (XCUIApplication) -> Void = { _ in }) {
+        let app = launch(screen)
+        let unlock = app.buttons["Déverrouiller"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 30))
+        unlock.tap()
+        let confirm = app.buttons["Confirmer"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        XCTAssertTrue(visible(app, "Vérifiez le déverrouillage"), "the answer is lost")
+        shot("\(screen)-lost")
+        check(app)
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "Votre trajet avec le vélo 20449 a commencé."), timeout: 10), "a sentence says the trip has started")
+        shot("\(screen)-found")
+        XCTAssertFalse(app.buttons["J’ai mon vélo"].exists, "no countdown: the bike has already left the dock")
+        XCTAssertTrue(app.buttons["Vérifier"].waitForNonExistence(timeout: 5), "the sheet closes")
+    }
+
+    func testAnUnlockFoundByTheAutomaticCheckShowsNoCountdown() { assertUnlockFoundWithoutCountdown("unlockFollowed") }
+    func testAnUnlockFoundByTheVerifyButtonShowsNoCountdown() { assertUnlockFoundWithoutCountdown("unlockChecked") { $0.buttons["Vérifier"].tap() } }
+
     func testEveryTabOffersToRefreshAndToSignOut() {
         let app = launch("overview")
         XCTAssertTrue(app.buttons["Explorer les stations"].waitForExistence(timeout: 30))

@@ -17,23 +17,9 @@ final class ReleaseTests: XCTestCase {
         XCTAssertEqual(release?.secondsLeft(at: sent.addingTimeInterval(-30)), 60, "a clock set back never shows more than the whole delay")
     }
 
-    func testAnUnlockConfirmedAfterTheDelayShowsNoCountdown() {
+    func testAClearAnswerReadAfterTheDelayShowsNoCountdown() {
         XCTAssertNil(release(after: 60))
         XCTAssertNotNil(release(after: 59))
-    }
-
-    @MainActor
-    func testTheRequestTimeSurvivesAnUncertainAnswerThatComesMuchLater() async {
-        var now = sent
-        let operations = Operations(backing: InMemoryOperationBacking(), account: "contact@example.com", now: { now })
-        _ = await operations.runOnce(OperationKey.unlock(20449), meta: Intent.sent(at: sent)) {
-            now = sent.addingTimeInterval(30)
-            return noAnswer(Messages.unlockNoAnswer)
-        }
-        let held = operations.get(OperationKey.unlock(20449))
-        XCTAssertEqual(held?.at, sent.addingTimeInterval(30))
-        XCTAssertEqual(held.flatMap { Intent.sentAt($0.meta) }, sent)
-        XCTAssertNil(Intent.sentAt([:]))
     }
 
     func testAnotherBikeIsProposedOnlyWhenTheRefusalIsAboutThisOne() {

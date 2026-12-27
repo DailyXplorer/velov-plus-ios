@@ -32,8 +32,6 @@ public func settle(_ outcome: Outcome, at: Date, now: () -> Date = Date.init, ch
 public enum Intent {
     public static func wanted(_ value: Bool) -> [String: String] { ["wanted": value ? "true" : "false"] }
     public static func wanted(_ meta: [String: String]) -> Bool? { meta["wanted"].flatMap(Bool.init) }
-    public static func sent(at date: Date) -> [String: String] { ["sent": String(date.timeIntervalSince1970)] }
-    public static func sentAt(_ meta: [String: String]) -> Date? { meta["sent"].flatMap(TimeInterval.init).map(Date.init(timeIntervalSince1970:)) }
 }
 
 public func unlockCheck(_ check: TripCheck, bike: Int, since: Date, now: Date, booking: String? = nil, bookings: [Booking]? = nil) -> Check {

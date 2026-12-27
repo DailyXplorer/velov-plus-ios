@@ -144,7 +144,7 @@ struct BikeActionSheet: View {
             if model.snapshot?.sendsAtOnce == true { send() }
         }
         .task(id: uncertainUnlockSince) {
-            guard let since = uncertainUnlockSince, model.snapshot == nil else { return }
+            guard let since = uncertainUnlockSince, model.snapshot == nil || model.snapshot == .unlockFollowed else { return }
             await follow(since: since)
         }
     }
@@ -158,21 +158,20 @@ struct BikeActionSheet: View {
         model.confirmToast("Le vélo \(place.bikeNumber) vous est réservé pendant \(Rules.bookingMinutes)\u{a0}minutes à la borne \(place.standNumber).")
     }
 
-    private func started(_ trip: Trip?, sentAt: Date) {
+    private func started(_ trip: Trip?, sentAt: Date?) {
         model.unlocked(bookingId: bookingId, ride: place.ride(trip))
         done(.unlock)
-        release = Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: sentAt)
-        if release == nil { finishLate() }
+        release = sentAt.flatMap { Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: $0) }
+        if release == nil { finish() }
     }
 
-    private func finishLate() {
+    private func finish() {
         model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) a commencé.")
         dismiss()
     }
 
     private func follow(since: Date) async {
         let key = key(.unlock)
-        let sentAt = model.operations.get(key).flatMap { Intent.sentAt($0.meta) } ?? since
         if Date().timeIntervalSince(since) < Reconcile.dockWindow {
             watching = true
             var trip: Trip?
@@ -183,7 +182,7 @@ struct BikeActionSheet: View {
             watching = false
             if case .done? = settled, let trip {
                 Haptics.success()
-                return started(trip, sentAt: sentAt)
+                return started(trip, sentAt: nil)
             }
             try? await Task.sleep(for: .seconds(max(0, since.addingTimeInterval(Reconcile.dockWindow).timeIntervalSinceNow)))
         }
@@ -204,7 +203,6 @@ struct BikeActionSheet: View {
             var booking: Booking?
             var ongoing: [Trip]?
             let intent = ["station": String(place.stationNumber), "stand": String(place.standNumber), "bike": String(place.bikeNumber)]
-                .merging(Intent.sent(at: sentAt)) { $1 }
             let result = await model.runOnce(key, meta: intent) {
                 await attempt {
                     switch action {
@@ -268,10 +266,10 @@ struct BikeActionSheet: View {
             switch settled {
             case .done?:
                 Haptics.success()
-                if action == .unlock, let trip { return started(trip, sentAt: Intent.sentAt(held.meta) ?? held.at) }
+                if action == .unlock, let trip { return started(trip, sentAt: nil) }
                 await model.loadBookings(force: true)
                 done(action)
-                guard action == .book else { return finishLate() }
+                guard action == .book else { return finish() }
                 confirmBooking()
                 dismiss()
             case .refused(let answer)?:

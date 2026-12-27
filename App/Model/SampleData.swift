@@ -62,6 +62,13 @@ enum SampleData {
         ],
         trips: trips, ongoing: [], bookings: 0, updatedAt: now, warnings: [])
 
+    static func ride(startedAt: Date) -> Trip {
+        Trip(id: "ride", startedAt: startedAt, endedAt: nil, startStation: byNumber[2002]!.name, endStation: nil,
+             startStationNumber: 2002, endStationNumber: nil, startStand: 2, endStand: nil, distance: nil, bikeNumber: 20449, bikeType: .electrical,
+             duration: nil, price: nil, fullPrice: nil, discount: 0, pointsEarned: 0, pointsSpent: 0, litigious: false, isRated: nil,
+             token: nil, origin: 4)
+    }
+
     static func booking(bike: Int = 20449, minutesLeft: Double = 12.6) -> Booking {
         let station = byNumber[2002]!
         return Booking(id: "bk-sample", stationNumber: station.number, stationName: station.name, standNumber: 2, bikeNumber: bike,
@@ -157,11 +164,7 @@ struct SampleService: VelovService {
         if screen == .noSubscription { data.subscription = .none }
         if screen == .bigBalance { data.rewards.balance = 128_450; data.rewards.total = 254_300 }
         guard riding else { return data }
-        let start = SampleData.ago(screen == .ongoingLong ? 83 / 60 : 23 / 60)
-        data.ongoing = [Trip(id: "ride", startedAt: start, endedAt: nil, startStation: SampleData.byNumber[2002]!.name, endStation: nil,
-                             startStationNumber: 2002, endStationNumber: nil, startStand: 2, endStand: nil, distance: nil, bikeNumber: 20449, bikeType: .electrical,
-                             duration: nil, price: nil, fullPrice: nil, discount: 0, pointsEarned: 0, pointsSpent: 0, litigious: false, isRated: nil,
-                             token: nil, origin: 4)]
+        data.ongoing = [SampleData.ride(startedAt: SampleData.ago(screen == .ongoingLong ? 83 / 60 : 23 / 60))]
         return data
     }
     func stations() async throws -> StationData {
@@ -192,17 +195,18 @@ struct SampleService: VelovService {
     }
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
-        if screen == .unlockUncertain { return (lost(Messages.unlockNoAnswer), nil) }
+        if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked { return (lost(Messages.unlockNoAnswer), nil) }
         if screen == .unlockRefused { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200, transactionState: "OK"), [])
     }
     func watchUnlock(bikeNumber: Int) async throws -> Trip? {
         account()
-        return nil
+        try? await Task.sleep(for: .seconds(2))
+        return SampleData.ride(startedAt: Date())
     }
     func tripCheck() async throws -> TripCheck {
         account()
-        return TripCheck(ongoing: [], latest: nil)
+        return TripCheck(ongoing: screen == .unlockChecked ? [SampleData.ride(startedAt: Date())] : [], latest: nil)
     }
     func rate(tripId: String, bikeNumber: Int, vote: RateVote) async throws -> Outcome {
         account()

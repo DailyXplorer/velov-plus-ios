@@ -54,7 +54,7 @@ enum SnapshotScreen: String {
     case stationsFailure
     case tripDisputed
     case stationsStands, stationsElectrical, stationsUnknown
-    case unlockReleased, unlockRefused, bookRefused, bookUncertain
+    case unlockReleased, unlockRefused, unlockFollowed, unlockChecked, bookRefused, bookUncertain
     case bookingExpired, bookingStations, ongoingTrips
     case bikeAvoid, bikeAvoidList
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
@@ -65,7 +65,7 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .bikeOwnBooking, .bookingExpired, .bookingStations].contains(self) }
+    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .bikeOwnBooking, .bookingExpired, .bookingStations].contains(self) }
 
     var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 

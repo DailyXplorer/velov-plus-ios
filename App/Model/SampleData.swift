@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import VelovCore
 
@@ -67,6 +68,11 @@ enum SampleData {
              startStationNumber: 2002, endStationNumber: nil, startStand: 2, endStand: nil, distance: nil, bikeNumber: 20449, bikeType: .electrical,
              duration: nil, price: nil, fullPrice: nil, discount: 0, pointsEarned: 0, pointsSpent: 0, litigious: false, isRated: nil,
              token: nil, origin: 4)
+    }
+
+    static func slowLocation() async throws -> CLLocation {
+        try await Task.sleep(for: .seconds(12))
+        return CLLocation(latitude: 45.7672, longitude: 4.8336)
     }
 
     static func booking(bike: Int = 20449, minutesLeft: Double = 12.6) -> Booking {
@@ -210,7 +216,8 @@ struct SampleService: VelovService {
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
         await pause()
-        if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked || screen == .unlockRefuted { return (lost(Messages.unlockNoAnswer), nil) }
+        if screen == .unlockLate { try? await Task.sleep(for: .seconds(61)) }
+        if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked || screen == .unlockEnded || screen == .unlockRefuted { return (lost(Messages.unlockNoAnswer), nil) }
         if screen == .unlockRefused || screen == .stationsLate { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200, transactionState: "OK"), [])
     }
@@ -221,6 +228,11 @@ struct SampleService: VelovService {
     }
     func tripCheck() async throws -> TripCheck {
         account()
+        if screen == .unlockEnded {
+            var ended = SampleData.ride(startedAt: Date().addingTimeInterval(-60))
+            ended.endedAt = Date()
+            return TripCheck(ongoing: [], latest: ended)
+        }
         return TripCheck(ongoing: screen == .unlockChecked ? [SampleData.ride(startedAt: Date())] : [], latest: nil)
     }
     func rate(tripId: String, bikeNumber: Int, vote: RateVote) async throws -> Outcome {
@@ -234,6 +246,10 @@ struct SampleService: VelovService {
     func setFavorite(station: Int, on: Bool) async throws -> Outcome {
         account()
         if screen == .favoriteSlow { try? await Task.sleep(for: .seconds(8)) }
+        if screen == .favoriteExpired {
+            try? await Task.sleep(for: .seconds(6))
+            return accountOutcome(httpStatus: 401, readable: true, code: nil, detail: nil, failed: "", unsure: Messages.changeNoAnswer)
+        }
         if screen == .favoriteUncertain {
             try? await Task.sleep(for: .seconds(10))
             return lost(Messages.changeNoAnswer)

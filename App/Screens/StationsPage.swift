@@ -14,6 +14,7 @@ struct StationsPage: View {
     @State private var position: CLLocation?
     @State private var locating = false
     @State private var awaiting: CLLocation?
+    @State private var locatedQuery = ""
     @State private var rankedFilter: StationFilter?
     @Environment(\.accessibilityReduceMotion) private var still
     @Environment(\.tabBarClearance) private var clearance
@@ -260,10 +261,11 @@ struct StationsPage: View {
 
     private func locate() {
         locating = true
+        locatedQuery = query
         Task {
             defer { locating = false }
             do {
-                let location = try await Locator.shared.locate()
+                let location = model.snapshot == .locationSlow ? try await SampleData.slowLocation() : try await Locator.shared.locate()
                 guard case .loading = model.stations else { return located(location) }
                 awaiting = location
                 await model.loadStations()
@@ -282,6 +284,7 @@ struct StationsPage: View {
 
     private func located(_ location: CLLocation) {
         position = location
+        guard cardSheet == nil, !model.sheetOpen, query == locatedQuery else { return }
         let here = GeoPoint(lat: location.coordinate.latitude, lon: location.coordinate.longitude)
         let favorites = favorites
         let open = stations.filter { $0.open && $0.matches(filter, favorites: favorites) }.sorted { haversine(here, $0.point) < haversine(here, $1.point) }
@@ -290,6 +293,8 @@ struct StationsPage: View {
         if case .failed(let reason) = model.stations { failure = reason.message }
         if let message = locateMessage(failure: failure, supplied: !supplied.isEmpty) { return model.showToast(message) }
         guard let nearest = supplied.first else { return }
+        query = ""
+        searching = false
         selectedId = nearest.id
         let points = [here, nearest.point] + supplied.map(\.point)
         var rect = MKMapRect.null

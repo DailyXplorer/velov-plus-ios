@@ -163,11 +163,15 @@ struct BikeActionSheet: View {
         model.unlocked(bookingId: bookingId, ride: place.ride(trip))
         done(.unlock)
         release = sentAt.flatMap { Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: $0, tripListed: trip != nil) }
-        if release == nil { finish() }
+        guard release == nil else { return }
+        model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) a commencé.")
+        dismiss()
     }
 
-    private func finish() {
-        model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) a commencé.")
+    private func ended() {
+        model.unlocked(bookingId: bookingId, ride: nil)
+        done(.unlock)
+        model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) est terminé.")
         dismiss()
     }
 
@@ -268,10 +272,9 @@ struct BikeActionSheet: View {
             switch settled {
             case .done?:
                 Haptics.success()
-                if action == .unlock, let trip { return started(trip, sentAt: nil) }
+                guard action == .book else { return trip == nil ? ended() : started(trip, sentAt: nil) }
                 await model.loadBookings(force: true)
-                done(action)
-                guard action == .book else { return finish() }
+                done(.book)
                 confirmBooking()
                 dismiss()
             case .refused(let answer)?:

@@ -64,6 +64,7 @@ enum SnapshotScreen: String {
     case bikeAvoid, bikeAvoidList
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
     case favoriteUncertain, favoriteSlow, accountSlow, accountReturns, stationEmptied, stationsLate, bookingUsed, unlockRefuted
+    case locationSlow, favoriteExpired, unlockEnded, unlockLate
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -71,7 +72,7 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
+    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
 
     var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
@@ -79,11 +80,11 @@ enum SnapshotScreen: String {
 
     var pushesBike: Bool { [.bikeSheet, .unlockRefuted, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
-    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused].contains(self) }
+    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate].contains(self) }
 
     var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike, .bookingUsed].contains(self) }
 
-    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .bookRefused, .bookUncertain].contains(self) }
+    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .bookRefused, .bookUncertain].contains(self) }
 }
 
 @MainActor
@@ -168,7 +169,7 @@ final class AppModel {
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
              .contactUncertain?: page = .account
         case .tripDisputed?, .ongoingTrips?, .tripsFailure?, .tripsUnknown?: page = .trips
-        case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .favoriteSlow?, .accountSlow?, .stationEmptied?, .stationsLate?, .bookingUsed?, .unlockRefuted?: page = .stations
+        case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .favoriteSlow?, .accountSlow?, .stationEmptied?, .stationsLate?, .bookingUsed?, .unlockRefuted?, .locationSlow?, .favoriteExpired?: page = .stations
         default: break
         }
         paths = Self.snapshotPaths(snapshot)
@@ -343,8 +344,9 @@ final class AppModel {
 
     func runOnce(_ key: String, meta: [String: String] = [:], _ send: () async throws -> Outcome) async -> Operations.Run {
         let run = await operations.runOnce(key, meta: meta, send)
-        if case .finished(let outcome) = run, outcome.httpStatus == 401 || outcome.code == "local.expired" { expire() }
-        return run
+        guard case .finished(let outcome) = run, outcome.httpStatus == 401 || outcome.code == "local.expired" else { return run }
+        expire()
+        return .superseded
     }
 
     func statsChanged() {
@@ -485,12 +487,12 @@ final class AppModel {
         Task { await loadBookings(force: true) }
     }
 
-    func unlocked(bookingId: String?, ride: Ride) {
+    func unlocked(bookingId: String?, ride: Ride?) {
         if let bookingId {
             bookings.removeAll { $0.id == bookingId }
             activities.end(bookingId: bookingId)
         }
-        if snapshot == nil {
+        if snapshot == nil, let ride {
             rides.unlocked(ride)
             dockWatch.follow(ride.tripId)
         }

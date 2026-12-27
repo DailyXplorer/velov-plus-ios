@@ -381,6 +381,89 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(pin(app, "Bellecour / St Exupéry").waitForExistence(timeout: 10), "the pins come back without Réessayer")
     }
 
+    func testALateLocationLeavesTheCountdownOpen() {
+        let app = launch("locationSlow")
+        let station = pin(app, "Bellecour / St Exupéry")
+        XCTAssertTrue(station.waitForExistence(timeout: 30))
+        sleep(1)
+        app.buttons["Stations autour de moi"].tap()
+        station.tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 5))
+        labelled(app, "Voir les vélos").tap()
+        let bike = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "20449")).firstMatch
+        XCTAssertTrue(bike.waitForExistence(timeout: 5))
+        bike.tap()
+        XCTAssertTrue(labelled(app, "Déverrouiller").waitForExistence(timeout: 5))
+        labelled(app, "Déverrouiller").tap()
+        XCTAssertTrue(labelled(app, "Confirmer").waitForExistence(timeout: 5))
+        labelled(app, "Confirmer").tap()
+        let taken = labelled(app, "J’ai mon vélo")
+        XCTAssertTrue(taken.waitForExistence(timeout: 5))
+        sleep(14)
+        shot("countdown-after-location")
+        XCTAssertTrue(taken.exists, "the countdown of the released bike stays open")
+        taken.tap()
+        XCTAssertTrue(visible(app, "Bellecour / St Exupéry"), "the station of the bike is still open")
+    }
+
+    func testLocatingDuringASearchOpensTheNearestStation() {
+        let app = launch("locationSlow")
+        let field = app.textFields["Rechercher une station"]
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        field.tap()
+        field.typeText("bellecour\n")
+        sleep(1)
+        app.buttons["Stations autour de moi"].tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 18), "the nearest station opens")
+        XCTAssertTrue(visible(app, "Terreaux / Hôtel de Ville"))
+        shot("locate-during-search")
+    }
+
+    func testALateLocationLeavesANewSearch() {
+        let app = launch("locationSlow")
+        let field = app.textFields["Rechercher une station"]
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        XCTAssertTrue(pin(app, "Bellecour / St Exupéry").waitForExistence(timeout: 10))
+        app.buttons["Stations autour de moi"].tap()
+        field.tap()
+        field.typeText("perrache")
+        sleep(14)
+        XCTAssertEqual(field.value as? String, "perrache", "the search typed since is kept")
+        XCTAssertFalse(labelled(app, "Voir les vélos").exists, "no other station opens")
+    }
+
+    func testAFavouriteRefusedByAnExpiredSessionLeavesTheLoginScreenAlone() {
+        let app = launch("favoriteExpired")
+        let station = pin(app, "Bellecour / St Exupéry")
+        XCTAssertTrue(station.waitForExistence(timeout: 30))
+        station.tap()
+        let star = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        star.tap()
+        app.buttons["Fermer"].firstMatch.tap()
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Votre session a expiré"), timeout: 12))
+        sleep(1)
+        shot("favourite-expired")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Touchez son étoile")).firstMatch.exists, "no star is named where there is none")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Votre session a expiré")).count, 1)
+    }
+
+    func testARideAlreadyOverIsNotSaidToHaveStarted() {
+        let app = launch("unlockEnded")
+        let check = app.buttons["Vérifier"]
+        XCTAssertTrue(check.waitForExistence(timeout: 30))
+        check.tap()
+        XCTAssertTrue(visible(app, "Votre trajet avec le vélo 20449 est terminé."), "the ride is over")
+        shot("unlock-ended")
+    }
+
+    func testAnUnlockAnsweredAfterAMinuteSaysTheDelayIsOver() {
+        let app = launch("unlockLate")
+        XCTAssertTrue(visible(app, "Le délai est dépassé", timeout: 100), "the sixty seconds were spent waiting")
+        shot("unlock-late")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "a commencé")).firstMatch.exists)
+    }
+
     func testAPinOpensItsStationDuringASearch() {
         let app = launch("stations")
         let field = app.textFields["Rechercher une station"]

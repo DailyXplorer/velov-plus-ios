@@ -38,6 +38,11 @@ enum Resource<T> {
         if case .ready(let value) = self { return value }
         return nil
     }
+
+    var failed: Bool {
+        if case .failed = self { return true }
+        return false
+    }
 }
 
 enum SnapshotScreen: String {
@@ -58,6 +63,7 @@ enum SnapshotScreen: String {
     case bookingExpired, bookingStations, ongoingTrips
     case bikeAvoid, bikeAvoidList
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
+    case favoriteUncertain, accountSlow, stationEmptied, stationsLate
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -69,7 +75,7 @@ enum SnapshotScreen: String {
 
     var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
-    var opensBikes: Bool { [.bikeList, .bikePush, .bikeSheet, .bikeAvoid, .bikeAvoidList, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
+    var opensBikes: Bool { [.bikeList, .stationEmptied, .bikePush, .bikeSheet, .bikeAvoid, .bikeAvoidList, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
 
     var pushesBike: Bool { [.bikeSheet, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
@@ -107,6 +113,7 @@ final class AppModel {
     var ratedHere: Set<String> = []
     var contactRequest: ContactRequest?
     var standsWanted = false
+    var stationWanted: Int?
     var foreground = true
     private(set) var toasts = ToastSlot()
     private(set) var guestFavorites: [Int] = []
@@ -160,7 +167,7 @@ final class AppModel {
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
              .contactUncertain?: page = .account
         case .tripDisputed?, .ongoingTrips?, .tripsFailure?, .tripsUnknown?: page = .trips
-        case .accountFailureStations?, .accountFailureBike?: page = .stations
+        case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .accountSlow?, .stationEmptied?, .stationsLate?: page = .stations
         default: break
         }
         paths = Self.snapshotPaths(snapshot)
@@ -345,7 +352,7 @@ final class AppModel {
 
     func becameActive() {
         foreground = true
-        if dashboard != nil || isGuest || accountFailure != nil, isStale(stationsLoadedAt) { Task { await loadStations() } }
+        if dashboard != nil || isGuest || accountFailure != nil, stations.failed || isStale(stationsLoadedAt) { Task { await loadStations() } }
         guard dashboard != nil else { return }
         Task { await loadBookings() }
         Task { await dockWatch.visibilityChanged() }
@@ -432,6 +439,12 @@ final class AppModel {
     func findStand() {
         guard select(.stations) || page == .stations else { return }
         standsWanted = true
+    }
+
+    func findBike(atStation number: Int) {
+        sheet = nil
+        guard select(.stations) || page == .stations else { return }
+        stationWanted = number
     }
 
     func reselect(_ page: Page) {

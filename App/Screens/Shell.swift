@@ -23,7 +23,10 @@ struct Shell: View {
             .sheet(item: $model.sheet) { sheet in
                 switch sheet {
                 case .logout: LogoutSheet()
-                case .unlock(let booking): if let place = Place(booking) { BikeActionSheet(place: place, bookingId: booking.id, action: .unlock) }
+                case .unlock(let booking):
+                    if let place = Place(booking) {
+                        BikeActionSheet(place: place, bookingId: booking.id, action: .unlock, other: { model.findBike(atStation: place.stationNumber) })
+                    }
                 case .ended(let trip): TripEndedSheet(trip: trip)
                 case .via: ViaSheet()
                 }

@@ -152,6 +152,7 @@ struct SampleService: VelovService {
     func logout() async -> Bool { true }
     func dashboard() async throws -> Dashboard {
         account()
+        if screen == .accountSlow { try? await Task.sleep(for: .seconds(12)) }
         if screen == .expiredSession { throw VelovError(.expired, Messages.sessionExpired) }
         if screen?.failsAccount == true { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
         var data = SampleData.dashboard
@@ -168,8 +169,14 @@ struct SampleService: VelovService {
         return data
     }
     func stations() async throws -> StationData {
-        if screen == .stationsFailure { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
-        return StationData(stations: SampleData.stations, updatedAt: SampleData.now)
+        let sinceLaunch = Date().timeIntervalSince(SampleData.now)
+        if screen == .stationsFailure || screen == .stationsLate && sinceLaunch < 10 { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
+        var stations = SampleData.stations
+        if screen == .stationEmptied, sinceLaunch > 30 {
+            stations[0].mechanical = 0
+            stations[0].electrical = 0
+        }
+        return StationData(stations: stations, updatedAt: SampleData.now)
     }
     func stationBikes(_ station: Int) async throws -> [Bike] {
         if screen == .bikeListFailure { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
@@ -195,6 +202,7 @@ struct SampleService: VelovService {
     }
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
+        await pause()
         if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked { return (lost(Messages.unlockNoAnswer), nil) }
         if screen == .unlockRefused { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200, transactionState: "OK"), [])
@@ -218,6 +226,10 @@ struct SampleService: VelovService {
     }
     func setFavorite(station: Int, on: Bool) async throws -> Outcome {
         account()
+        if screen == .favoriteUncertain {
+            try? await Task.sleep(for: .seconds(10))
+            return lost(Messages.changeNoAnswer)
+        }
         return Outcome(ok: true, httpStatus: 204)
     }
     func receipt(subscriptionId: String, periodId: String) async throws -> (outcome: Outcome, filename: String?, pdf: Data?) {

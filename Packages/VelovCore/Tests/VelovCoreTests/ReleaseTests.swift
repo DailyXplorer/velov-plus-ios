@@ -26,5 +26,20 @@ final class ReleaseTests: XCTestCase {
         XCTAssertFalse(bookingOutcome(httpStatus: 409, code: "booking.exception.bike.already.reserved", detail: nil).allowsSameBike)
         XCTAssertTrue(Outcome.refusal("local.unavailable", Messages.notSent).allowsSameBike)
         XCTAssertTrue(Outcome.refusal("network", Messages.notApplied).allowsSameBike)
+        for code in ["trips.exception.bookings.already.reserved", "kiwi.exception.no.release.bike"] {
+            XCTAssertFalse(releaseOutcome(httpStatus: 404, code: code, detail: nil, transactionState: nil).allowsSameBike, code)
+        }
+        XCTAssertFalse(releaseOutcome(httpStatus: 200, code: nil, detail: nil, transactionState: "NOT_CONNECTED").allowsSameBike)
+        XCTAssertFalse(Outcome.refusal("local.bike.gone", "x").allowsSameBike)
+    }
+
+    func testARefusalAboutTheAccountNeverProposesAnotherBike() {
+        for code in ["trips.exception.invalid.customer.maxBikesRented", "kiwi.exception.customer.rent.time.limit", "kiwi.exception.customer.insuffisant.right",
+                     "kiwi.exception.customer.paymentmode.not.valid", "trips.exception.invalid.customer.credit"] {
+            XCTAssertTrue(releaseOutcome(httpStatus: 403, code: code, detail: nil, transactionState: nil).allowsSameBike, code)
+        }
+        XCTAssertTrue(bookingOutcome(httpStatus: 403, code: "bookings.exception.not.authorized", detail: nil).allowsSameBike)
+        XCTAssertTrue(Outcome.refusal("local.no.subscription", "x").allowsSameBike)
+        XCTAssertTrue(releaseOutcome(httpStatus: 403, code: "other", detail: nil, transactionState: nil).allowsSameBike)
     }
 }

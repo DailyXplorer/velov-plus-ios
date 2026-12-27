@@ -32,7 +32,11 @@ struct StationsPage: View {
     private var here: GeoPoint? { position.map { GeoPoint(lat: $0.coordinate.latitude, lon: $0.coordinate.longitude) } }
     private var ranking: StationRanking { StationRanking(stations: stations, query: query, filter: filter, favorites: favorites, here: here) }
 
-    private var selected: Station? { query.isEmpty ? filtered.first { $0.id == selectedId } : nil }
+    private var selected: Station? { query.isEmpty ? stations.first { $0.id == selectedId } : nil }
+    private var pins: [Station] {
+        guard let selected, !filtered.contains(where: { $0.id == selected.id }) else { return filtered }
+        return filtered + [selected]
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -52,11 +56,12 @@ struct StationsPage: View {
             let ranking = ranking
             let ranked = await Task.detached(priority: .userInitiated) { ranking.ranked() }.value
             if !Task.isCancelled {
+                let sameFilter = rankedFilter == ranking.filter && ranking.filter != .favorites
                 filtered = ranked.visible
                 found = ranked.found
                 rankedFilter = ranking.filter
                 rankedQuery = ranking.query
-                if let id = selectedId, !ranked.visible.contains(where: { $0.id == id }) { selectedId = nil }
+                if !sameFilter, let id = selectedId, !ranked.visible.contains(where: { $0.id == id }) { selectedId = nil }
             }
         }
         .onLeaving(page) { searching = false }
@@ -70,9 +75,15 @@ struct StationsPage: View {
             selectedId = nil
             filter = .stands
         }
+        .onChange(of: model.stationWanted, initial: true) { _, wanted in
+            guard let wanted, page == .stations else { return }
+            model.stationWanted = nil
+            filter = .all
+            if let station = stations.first(where: { $0.number == wanted }) { open(station.id) }
+        }
         .task {
             guard page == model.page else { return }
-            if model.snapshot == .stationSheet || model.snapshot == .accountFailureStations || model.snapshot == .guestStationSheet || model.snapshot?.opensBikes == true {
+            if [.stationSheet, .accountFailureStations, .guestStationSheet, .favoriteUncertain, .accountSlow].contains(model.snapshot) || model.snapshot?.opensBikes == true {
                 try? await Task.sleep(nanoseconds: 600_000_000)
                 select("2002")
             }
@@ -82,6 +93,7 @@ struct StationsPage: View {
             case .stationsEmptyFilter?: filter = .favorites
             case .stationsStands?: filter = .stands
             case .stationsElectrical?: filter = .electrical
+            case .stationEmptied?: filter = .available
             case .locationError?: model.showToast(.denied)
             case .locationTimeout?: model.showToast(.timedOut)
             default: break
@@ -131,7 +143,7 @@ struct StationsPage: View {
 
     private var map: some View {
         ZStack(alignment: .top) {
-            StationMapView(stations: filtered, selected: selectedId, metric: PinMetric(filter), camera: $camera, showsUser: position != nil, onSelect: { select($0) }) {
+            StationMapView(stations: pins, selected: selectedId, metric: PinMetric(filter), camera: $camera, showsUser: position != nil, onSelect: open) {
                 searching = false
                 selectedId = nil
             }
@@ -157,7 +169,8 @@ struct StationsPage: View {
         .ignoresSafeArea(.container, edges: .bottom)
         .overlay(alignment: .bottom) {
             if let station = selected {
-                StationCard(station: station, favorite: favorites.contains(station.number), distance: here.map { haversine($0, station.point) }) {
+                StationCard(station: station, favorite: favorites.contains(station.number), distance: here.map { haversine($0, station.point) },
+                            stillOpen: { model.page == page && selected?.id == station.id }) {
                     selectedId = nil
                 }
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { cardHeight = $0 }
@@ -195,11 +208,7 @@ struct StationsPage: View {
         return ScrollView {
             LazyVStack(spacing: 0) {
                 ForEach(found.prefix(allFound ? Self.mostFound : Self.firstFound)) { station in
-                    Button {
-                        query = ""
-                        searching = false
-                        select(station.id)
-                    } label: {
+                    Button { open(station.id) } label: {
                         FoundStation(station: station, favorite: favorites.contains(station.number), distance: here.map { formatDistance(haversine($0, station.point)) })
                     }
                     .buttonStyle(.row(bleed: 0))
@@ -225,6 +234,12 @@ struct StationsPage: View {
 
     private static let firstFound = 6
     private static let mostFound = 60
+
+    private func open(_ id: String) {
+        query = ""
+        searching = false
+        select(id)
+    }
 
     private func select(_ id: String) {
         Haptics.selection()

@@ -21,6 +21,14 @@ public struct Release: Equatable, Sendable {
     }
 }
 
+private let notAboutTheBike: Set<String> = [
+    "local.unavailable", "local.no.subscription", "bookings.exception.not.authorized",
+    "trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",
+    "kiwi.exception.customer.insuffisant.right", "kiwi.exception.customer.paymentmode.not.valid"
+]
+
 extension Outcome {
-    public var allowsSameBike: Bool { message == Messages.notApplied || code == "local.unavailable" }
+    public var allowsSameBike: Bool {
+        [Messages.notApplied, Messages.sessionRefused, Messages.sessionExpired].contains(message) || code.map(notAboutTheBike.contains) == true
+    }
 }

@@ -6,6 +6,7 @@ struct StationCard: View {
     let station: Station
     let favorite: Bool
     let distance: Double?
+    let stillOpen: () -> Bool
     let close: () -> Void
     @Environment(\.floatingRadius) private var radius
     @Environment(AppModel.self) private var model
@@ -23,7 +24,7 @@ struct StationCard: View {
                 Text(station.name).typo(.title(.small)).foregroundStyle(Palette.ink).lineLimit(2).fixedSize(horizontal: false, vertical: true)
                     .padding(.bottom, Space.label)
                     .alignmentGuide(VerticalAlignment.center) { ($0.height - Space.label) / 2 - ($0[.lastTextBaseline] - $0[.firstTextBaseline]) / 2 }
-                if model.accountFailure == nil {
+                if model.isGuest || model.dashboard != nil {
                     IconButton(icon: .star, weight: shown ? .fill : .light, color: shown ? Palette.red : Palette.inkSoft,
                                label: shown ? "Retirer des favoris" : "Ajouter aux favoris", action: toggleFavorite)
                         .accessibilityAddTraits(shown ? .isSelected : [])
@@ -100,7 +101,7 @@ struct StationCard: View {
                 if outcome.ok {
                     saved(next)
                 } else if outcome.isUncertain {
-                    favoriteOpen = true
+                    if stillOpen(), !bikesOpen { favoriteOpen = true } else { model.showToast(favoriteUnsure(station.name, on: next)) }
                 } else {
                     model.showToast(outcome.message ?? "Votre favori n’a pas pu être enregistré. Réessayez.")
                 }

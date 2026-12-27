@@ -3,7 +3,7 @@ import XCTest
 final class TabBarUITests: XCTestCase {
     func testTabsSelectTheTappedPage() {
         let app = XCUIApplication()
-        app.launchArguments = ["-VelovSample", "YES"]
+        app.launchArguments = ["-VelovSample", "YES", "-VelovScreen", "overview"]
         app.launch()
         let home = app.buttons["Accueil"]
         XCTAssertTrue(home.waitForExistence(timeout: 20))

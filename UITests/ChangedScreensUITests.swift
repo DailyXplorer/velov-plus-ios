@@ -28,7 +28,12 @@ final class ChangedScreensUITests: XCTestCase {
     func testStationCardLong() { capture("stationSheetLong", "04b-stations-sheet-long", until: "Part-Dieu Villette") }
     func testBikeList() { capture("bikeList", "05-bike-list", until: "Actualiser les vélos") }
     func testBikePage() { capture("bikeSheet", "06-bike-sheet", until: "Vélo 20449") }
-    func testAvoidedBikes() { capture("bikeAvoidList", "05b-bike-list-avoid", until: "Actualiser les vélos") }
+    func testAvoidedBikes() {
+        let app = launch("bikeAvoidList", until: "Actualiser les vélos")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS %@", "La batterie est faible")).firstMatch.waitForExistence(timeout: 10), "the list says why a bike is to avoid")
+        sleep(4)
+        shot("05b-bike-list-avoid")
+    }
     func testAvoidedBike() { capture("bikeAvoid", "06b-bike-avoid", until: "À éviter") }
     func testPoints() { capture("points", "07-points", until: "Solde") }
     func testBookingBanner() { capture("bookingBanner", "09-booking-banner", until: "Vélo réservé") }

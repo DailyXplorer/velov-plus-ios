@@ -12,6 +12,10 @@ public func favoriteSaved(_ station: String, on: Bool) -> String {
     on ? "La station \(station) a été ajoutée à vos favoris." : "La station \(station) a été retirée de vos favoris."
 }
 
+public func favoriteUnsure(_ station: String, on: Bool) -> String {
+    "\(Messages.noReply) La station \(station) a peut-être été \(on ? "ajoutée à" : "retirée de") vos favoris. Touchez son étoile pour vérifier."
+}
+
 public struct Toast: Equatable, Sendable, Identifiable {
     public let id: Int
     public let message: String

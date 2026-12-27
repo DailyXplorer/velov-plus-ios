@@ -55,6 +55,8 @@ public enum OperationKey {
     public static func autoRenewal(_ subscriptionId: String) -> String { "autoRenewal:\(subscriptionId)" }
     public static let profile = "profile"
     public static let autoSpend = "autoSpend"
+
+    static func isFavorite(_ key: String) -> Bool { key.hasPrefix("favorite:") }
 }
 
 @MainActor
@@ -161,11 +163,11 @@ public final class Operations {
 
     public var sending: Bool {
         _ = version
-        return !running.isEmpty
+        return running.keys.contains { !OperationKey.isFavorite($0) }
     }
 
     public func begin(_ key: String, meta: [String: String] = [:]) -> Began {
-        if busy() || get(key) != nil { return .busy }
+        if busy() || get(key) != nil || OperationKey.isFavorite(key) && !running.isEmpty { return .busy }
         guard let owner = digest else { return .unsaved }
         do { try write(key, Entry(status: .sending, at: now(), outcome: nil, meta: meta), required: true) } catch { return .unsaved }
         running[key] = owner

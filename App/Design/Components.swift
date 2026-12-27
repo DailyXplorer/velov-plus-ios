@@ -515,7 +515,7 @@ struct RedBanner<Actions: View>: View {
             .padding(.leading, Space.cards - inset).padding(.trailing, Space.label).padding(.top, inset)
             .foregroundStyle(Palette.white)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel([label, title == label ? nil : title, detail].compactMap { $0 }.joined(separator: ", "))
+            .accessibilityLabel([label, label.hasPrefix(title) ? nil : title, detail].compactMap { $0 }.joined(separator: ", "))
             if Actions.self != EmptyView.self { EqualCells(spacing: Space.label) { actions() } }
         }
         .padding(inset)

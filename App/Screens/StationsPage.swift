@@ -9,6 +9,7 @@ struct StationsPage: View {
     @State private var query = ""
     @State private var filter = StationFilter.all
     @State private var selectedId: String?
+    @State private var cardSheet: StationSheet?
     @State private var camera = StationMapView.lyon
     @State private var position: CLLocation?
     @State private var locating = false
@@ -56,7 +57,7 @@ struct StationsPage: View {
             let ranking = ranking
             let ranked = await Task.detached(priority: .userInitiated) { ranking.ranked() }.value
             if !Task.isCancelled {
-                let sameFilter = rankedFilter == ranking.filter && ranking.filter != .favorites
+                let sameFilter = rankedFilter == ranking.filter
                 filtered = ranked.visible
                 found = ranked.found
                 rankedFilter = ranking.filter
@@ -64,7 +65,11 @@ struct StationsPage: View {
                 if !sameFilter, let id = selectedId, !ranked.visible.contains(where: { $0.id == id }) { selectedId = nil }
             }
         }
-        .onLeaving(page) { searching = false }
+        .onLeaving(page) {
+            searching = false
+            if page == .stations { model.stationWanted = nil }
+        }
+        .onChange(of: selectedId) { cardSheet = nil }
         .onChange(of: query) { allFound = false }
         .onChange(of: model.stationsPending) { resume() }
         .onChange(of: model.standsWanted, initial: true) { _, wanted in
@@ -75,12 +80,8 @@ struct StationsPage: View {
             selectedId = nil
             filter = .stands
         }
-        .onChange(of: model.stationWanted, initial: true) { _, wanted in
-            guard let wanted, page == .stations else { return }
-            model.stationWanted = nil
-            filter = .all
-            if let station = stations.first(where: { $0.number == wanted }) { open(station.id) }
-        }
+        .onChange(of: model.stationWanted, initial: true) { openWanted() }
+        .onChange(of: stations.isEmpty) { openWanted() }
         .task {
             guard page == model.page else { return }
             if [.stationSheet, .accountFailureStations, .guestStationSheet, .favoriteUncertain, .accountSlow].contains(model.snapshot) || model.snapshot?.opensBikes == true {
@@ -90,7 +91,7 @@ struct StationsPage: View {
             switch model.snapshot {
             case .stationsSearch?: query = "part dieu"
             case .stationsUnknown?: query = "Vaise"
-            case .stationsEmptyFilter?: filter = .favorites
+            case .stationsEmptyFilter?, .favoriteSlow?: filter = .favorites
             case .stationsStands?: filter = .stands
             case .stationsElectrical?: filter = .electrical
             case .stationEmptied?: filter = .available
@@ -170,7 +171,7 @@ struct StationsPage: View {
         .overlay(alignment: .bottom) {
             if let station = selected {
                 StationCard(station: station, favorite: favorites.contains(station.number), distance: here.map { haversine($0, station.point) },
-                            stillOpen: { model.page == page && selected?.id == station.id }) {
+                            sheet: $cardSheet, stillOpen: { model.page == page && selected?.id == station.id }) {
                     selectedId = nil
                 }
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { cardHeight = $0 }
@@ -234,6 +235,13 @@ struct StationsPage: View {
 
     private static let firstFound = 6
     private static let mostFound = 60
+
+    private func openWanted() {
+        guard page == .stations, let wanted = model.stationWanted, !stations.isEmpty else { return }
+        model.stationWanted = nil
+        filter = .all
+        if let station = stations.first(where: { $0.number == wanted }) { open(station.id) }
+    }
 
     private func open(_ id: String) {
         query = ""

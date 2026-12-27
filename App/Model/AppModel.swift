@@ -63,7 +63,7 @@ enum SnapshotScreen: String {
     case bookingExpired, bookingStations, ongoingTrips
     case bikeAvoid, bikeAvoidList
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
-    case favoriteUncertain, accountSlow, stationEmptied, stationsLate
+    case favoriteUncertain, favoriteSlow, accountSlow, accountReturns, stationEmptied, stationsLate, bookingUsed, unlockRefuted
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -71,17 +71,17 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .bikeOwnBooking, .bookingExpired, .bookingStations].contains(self) }
+    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
 
     var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
-    var opensBikes: Bool { [.bikeList, .stationEmptied, .bikePush, .bikeSheet, .bikeAvoid, .bikeAvoidList, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
+    var opensBikes: Bool { [.bikeList, .stationEmptied, .unlockRefuted, .bikePush, .bikeSheet, .bikeAvoid, .bikeAvoidList, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
 
-    var pushesBike: Bool { [.bikeSheet, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
+    var pushesBike: Bool { [.bikeSheet, .unlockRefuted, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
     var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused].contains(self) }
 
-    var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike].contains(self) }
+    var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike, .bookingUsed].contains(self) }
 
     var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .bookRefused, .bookUncertain].contains(self) }
 }
@@ -119,6 +119,7 @@ final class AppModel {
     private(set) var guestFavorites: [Int] = []
     private var docked: Set<String> = []
     private var openSheets = 0
+    private var mapHeld = false
     private var queuedEnded: Trip?
     private var greeted = false
     @ObservationIgnored private let session = SessionGeneration(open: false)
@@ -156,7 +157,7 @@ final class AppModel {
         self.snapshot = snapshot
         self.promoBacking = promoBacking
         self.guestStore = guestStore
-        operations = Operations(backing: operationBacking, session: session)
+        operations = Operations(backing: operationBacking, session: session, now: snapshot == .unlockRefuted ? { SampleData.hurried } : Date.init)
         switch snapshot {
         case .trips?, .tripSheet?, .rateCard?, .bikePage?: page = .trips
         case .stats?, .statsCharts?, .statsTipFirst?, .statsTipMiddle?, .statsTipLast?, .statsHeatmap?, .statsHeatTip?, .statsDonut?, .statsRecords?, .statsBike?, .statsEnd?: page = .trips
@@ -167,7 +168,7 @@ final class AppModel {
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
              .contactUncertain?: page = .account
         case .tripDisputed?, .ongoingTrips?, .tripsFailure?, .tripsUnknown?: page = .trips
-        case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .accountSlow?, .stationEmptied?, .stationsLate?: page = .stations
+        case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .favoriteSlow?, .accountSlow?, .stationEmptied?, .stationsLate?, .bookingUsed?, .unlockRefuted?: page = .stations
         default: break
         }
         paths = Self.snapshotPaths(snapshot)
@@ -206,6 +207,9 @@ final class AppModel {
         if case .failed(let failure) = phase { return failure }
         return nil
     }
+
+    var overviewShowsMap: Bool { accountFailure != nil || mapHeld }
+    var sheetOpen: Bool { sheet != nil || openSheets > 0 }
 
     var favorites: [Int] { isGuest ? guestFavorites : dashboard?.profile.favorites ?? [] }
 
@@ -295,6 +299,7 @@ final class AppModel {
         case .success(let data):
             if let previous = dashboard?.profile.email, previous != data.profile.email { statsChanged() }
             operations.use(account: data.profile.email)
+            mapHeld = overviewShowsMap && sheetOpen
             phase = .ready(data)
             watchTrips(data)
         case .failure(let error as VelovError) where error.code == .expired:
@@ -353,8 +358,9 @@ final class AppModel {
     func becameActive() {
         foreground = true
         if dashboard != nil || isGuest || accountFailure != nil, stations.failed || isStale(stationsLoadedAt) { Task { await loadStations() } }
-        guard dashboard != nil else { return }
+        guard dashboard != nil || accountFailure != nil else { return }
         Task { await loadBookings() }
+        guard dashboard != nil else { return }
         Task { await dockWatch.visibilityChanged() }
     }
 
@@ -402,7 +408,7 @@ final class AppModel {
     }
 
     private func showEnded(_ trip: Trip) {
-        if sheet == nil && openSheets == 0 { sheet = .ended(trip) } else { queuedEnded = trip }
+        if sheetOpen { queuedEnded = trip } else { sheet = .ended(trip) }
         if snapshot == nil { rides.finished(trip) }
     }
 
@@ -416,7 +422,9 @@ final class AppModel {
 
     func sheetDisappeared() {
         openSheets = max(0, openSheets - 1)
-        guard openSheets == 0, sheet == nil, let trip = queuedEnded else { return }
+        guard !sheetOpen else { return }
+        mapHeld = false
+        guard let trip = queuedEnded else { return }
         queuedEnded = nil
         sheet = .ended(trip)
     }

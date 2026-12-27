@@ -2,17 +2,21 @@ import MapKit
 import SwiftUI
 import VelovCore
 
+enum StationSheet: Identifiable {
+    case bikes, favorite(Bool)
+
+    var id: String { if case .bikes = self { "bikes" } else { "favorite" } }
+}
+
 struct StationCard: View {
     let station: Station
     let favorite: Bool
     let distance: Double?
+    @Binding var sheet: StationSheet?
     let stillOpen: () -> Bool
     let close: () -> Void
     @Environment(\.floatingRadius) private var radius
     @Environment(AppModel.self) private var model
-    @State private var bikesOpen = false
-    @State private var favoriteOpen = false
-    @State private var asked = false
 
     private static let pill = Layout.control
 
@@ -40,7 +44,7 @@ struct StationCard: View {
                 Spacer(minLength: 0)
             }
             PairedActions {
-                PillButton(variant: .primary, fullWidth: true, action: { bikesOpen = true }) { Text("Voir les vélos") }
+                PillButton(variant: .primary, fullWidth: true, action: { sheet = .bikes }) { Text("Voir les vélos") }
                 PillButton("Itinéraire", variant: .secondary, fullWidth: true, action: directions)
                     .accessibilityHint("Ouvre Plans")
             }
@@ -48,21 +52,16 @@ struct StationCard: View {
         }
         .padding(.horizontal, padding).padding(.top, max(padding + Layout.bleed, Space.pair)).padding(.bottom, padding)
         .floatingGlass(RoundedRectangle(cornerRadius: radius, style: .continuous))
-        .sheet(isPresented: $bikesOpen) { BikesSheet(station: station) }
-        .sheet(isPresented: $favoriteOpen) {
-            let wanted = favoriteHeld.flatMap { Intent.wanted($0.meta) } ?? asked
-            WriteDialog(title: wanted ? "Ajouter cette station à vos favoris\u{a0}?" : "Retirer cette station de vos favoris\u{a0}?", key: favoriteKey, intent: Intent.wanted(wanted), run: {
-                await sendFavorite(wanted)
-            }, check: { intent in
-                favoriteCheck(try await model.service.dashboard(), station: station.number, wanted: Intent.wanted(intent) ?? wanted)
-            }, done: { intent in
-                saved(Intent.wanted(intent) ?? wanted)
-            })
+        .sheet(item: $sheet) { sheet in
+            switch sheet {
+            case .bikes: BikesSheet(station: station)
+            case .favorite(let asked): favoriteDialog(favoriteHeld.flatMap { Intent.wanted($0.meta) } ?? asked)
+            }
         }
         .task(id: station.id) {
             if model.snapshot?.opensBikes == true {
                 try? await Task.sleep(nanoseconds: 500_000_000)
-                bikesOpen = true
+                sheet = .bikes
             }
         }
     }
@@ -71,6 +70,16 @@ struct StationCard: View {
     private var favoriteHeld: Operations.Entry? { model.operations.get(favoriteKey) }
     private var favoriteNext: Bool { favoriteHeld.flatMap { Intent.wanted($0.meta) } ?? !favorite }
     private var favoriteSending: Bool { favoriteHeld?.status == .sending }
+
+    private func favoriteDialog(_ wanted: Bool) -> some View {
+        WriteDialog(title: wanted ? "Ajouter cette station à vos favoris\u{a0}?" : "Retirer cette station de vos favoris\u{a0}?", key: favoriteKey, intent: Intent.wanted(wanted), run: {
+            await sendFavorite(wanted)
+        }, check: { intent in
+            favoriteCheck(try await model.service.dashboard(), station: station.number, wanted: Intent.wanted(intent) ?? wanted)
+        }, done: { intent in
+            saved(Intent.wanted(intent) ?? wanted)
+        })
+    }
 
     private func sendFavorite(_ on: Bool) async -> Outcome {
         await attempt { try await model.service.setFavorite(station: station.number, on: on) }
@@ -88,8 +97,7 @@ struct StationCard: View {
             Haptics.selection()
             return model.setGuestFavorite(station.number, next)
         }
-        asked = next
-        guard favoriteHeld == nil else { return favoriteOpen = true }
+        guard favoriteHeld == nil else { return sheet = .favorite(next) }
         Haptics.selection()
         Task {
             switch await model.runOnce(favoriteKey, meta: Intent.wanted(next), { await sendFavorite(next) }) {
@@ -101,7 +109,7 @@ struct StationCard: View {
                 if outcome.ok {
                     saved(next)
                 } else if outcome.isUncertain {
-                    if stillOpen(), !bikesOpen { favoriteOpen = true } else { model.showToast(favoriteUnsure(station.name, on: next)) }
+                    if stillOpen(), !model.sheetOpen { sheet = .favorite(next) } else { model.showToast(favoriteUnsure(station.name, on: next)) }
                 } else {
                     model.showToast(outcome.message ?? "Votre favori n’a pas pu être enregistré. Réessayez.")
                 }

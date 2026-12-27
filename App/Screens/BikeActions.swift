@@ -42,6 +42,7 @@ struct BikeActionSheet: View {
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var refused: Outcome?
+    @State private var last: BikeAction?
     @State private var notice: String?
     @State private var checking = false
     @State private var watching = false
@@ -62,11 +63,11 @@ struct BikeActionSheet: View {
 
     private var held: (action: BikeAction, entry: Operations.Entry)? {
         if let entry = model.operations.get(key(.unlock)) { return (.unlock, entry) }
-        if chosen == .book, let entry = model.operations.get(key(.book)) { return (.book, entry) }
+        if (last ?? chosen) == .book, let entry = model.operations.get(key(.book)) { return (.book, entry) }
         return nil
     }
 
-    private var action: BikeAction { held?.action ?? chosen }
+    private var action: BikeAction { held?.action ?? last ?? chosen }
     private var sending: Bool { held?.entry.status == .sending }
     private var busy: Bool { sending || checking }
     private var failure: Outcome? {
@@ -161,7 +162,7 @@ struct BikeActionSheet: View {
     private func started(_ trip: Trip?, sentAt: Date?) {
         model.unlocked(bookingId: bookingId, ride: place.ride(trip))
         done(.unlock)
-        release = sentAt.flatMap { Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: $0) }
+        release = sentAt.flatMap { Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: $0, tripListed: trip != nil) }
         if release == nil { finish() }
     }
 
@@ -197,6 +198,7 @@ struct BikeActionSheet: View {
         let place = place
         let sentAt = Date()
         Haptics.confirm()
+        last = action
         refused = nil
         notice = nil
         Task {
@@ -274,6 +276,7 @@ struct BikeActionSheet: View {
                 dismiss()
             case .refused(let answer)?:
                 Haptics.refused()
+                last = action
                 refused = answer
                 await model.loadBookings(force: true)
             case .uncertain?:

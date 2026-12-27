@@ -8,9 +8,9 @@ public struct Release: Equatable, Sendable {
     public let bikeNumber: Int
     public let until: Date
 
-    public init?(stationName: String, standNumber: Int, bikeNumber: Int, sentAt: Date, now: Date = Date()) {
+    public init?(stationName: String, standNumber: Int, bikeNumber: Int, sentAt: Date, tripListed: Bool, now: Date = Date()) {
         until = sentAt.addingTimeInterval(TimeInterval(Self.seconds))
-        guard until > now else { return nil }
+        guard until > now || !tripListed else { return nil }
         self.stationName = stationName
         self.standNumber = standNumber
         self.bikeNumber = bikeNumber

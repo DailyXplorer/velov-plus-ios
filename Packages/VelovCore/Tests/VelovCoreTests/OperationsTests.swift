@@ -32,6 +32,22 @@ final class OperationsTests: XCTestCase {
         XCTAssertEqual(operations.begin("book:2"), .started)
     }
 
+    func testAFavouriteBeingSavedHoldsNoOtherAction() {
+        let operations = store(InMemoryOperationBacking(), Clock())
+        XCTAssertEqual(operations.begin(OperationKey.favorite(2002)), .started)
+        XCTAssertFalse(operations.sending, "nothing on screen waits for a star")
+        XCTAssertEqual(operations.begin(OperationKey.favorite(2002)), .busy)
+        XCTAssertEqual(operations.begin(OperationKey.favorite(2003)), .busy)
+        XCTAssertEqual(operations.begin(OperationKey.book(1)), .started)
+        XCTAssertTrue(operations.sending)
+        operations.finish(OperationKey.favorite(2002), lost)
+        XCTAssertEqual(operations.get(OperationKey.favorite(2002))?.status, .uncertain)
+        XCTAssertEqual(operations.get(OperationKey.book(1))?.status, .sending)
+        XCTAssertEqual(operations.begin(OperationKey.favorite(2003)), .busy, "a star waits for the action being sent")
+        operations.finish(OperationKey.book(1), Outcome(ok: true, httpStatus: 200))
+        XCTAssertEqual(operations.begin(OperationKey.favorite(2003)), .started)
+    }
+
     func testNoActionIsEverSentWithoutStorage() {
         let clock = Clock()
         let failing = store(InMemoryOperationBacking(failing: true), clock)

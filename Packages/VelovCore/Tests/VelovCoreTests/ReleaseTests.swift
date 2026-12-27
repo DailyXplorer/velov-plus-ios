@@ -4,8 +4,8 @@ import XCTest
 final class ReleaseTests: XCTestCase {
     private let sent = Date(timeIntervalSince1970: 1_790_000_000)
 
-    private func release(after delay: TimeInterval) -> Release? {
-        Release(stationName: "Bellecour", standNumber: 2, bikeNumber: 20449, sentAt: sent, now: sent.addingTimeInterval(delay))
+    private func release(after delay: TimeInterval, tripListed: Bool = false) -> Release? {
+        Release(stationName: "Bellecour", standNumber: 2, bikeNumber: 20449, sentAt: sent, tripListed: tripListed, now: sent.addingTimeInterval(delay))
     }
 
     func testTheSecondsLeftAreCountedFromTheRequestNotFromTheAnswer() {
@@ -17,9 +17,10 @@ final class ReleaseTests: XCTestCase {
         XCTAssertEqual(release?.secondsLeft(at: sent.addingTimeInterval(-30)), 60, "a clock set back never shows more than the whole delay")
     }
 
-    func testAClearAnswerReadAfterTheDelayShowsNoCountdown() {
-        XCTAssertNil(release(after: 60))
-        XCTAssertNotNil(release(after: 59))
+    func testAClearAnswerReadAfterTheDelaySaysSoUnlessTheTripIsListed() {
+        XCTAssertEqual(release(after: 61)?.secondsLeft(at: sent.addingTimeInterval(61)), 0, "nothing proves that the bike left the dock")
+        XCTAssertNil(release(after: 60, tripListed: true), "the bike has left the dock")
+        XCTAssertNotNil(release(after: 59, tripListed: true))
     }
 
     func testAnotherBikeIsProposedOnlyWhenTheRefusalIsAboutThisOne() {
@@ -40,6 +41,7 @@ final class ReleaseTests: XCTestCase {
         }
         XCTAssertTrue(bookingOutcome(httpStatus: 403, code: "bookings.exception.not.authorized", detail: nil).allowsSameBike)
         XCTAssertTrue(Outcome.refusal("local.no.subscription", "x").allowsSameBike)
+        XCTAssertTrue(Outcome.refusal("local.expired", Messages.sessionExpired).allowsSameBike)
         XCTAssertTrue(releaseOutcome(httpStatus: 403, code: "other", detail: nil, transactionState: nil).allowsSameBike)
     }
 }

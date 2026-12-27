@@ -87,6 +87,8 @@ enum SampleData {
 }
 
 extension SampleData {
+    static var hurried: Date { now.addingTimeInterval(Date().timeIntervalSince(now) * 60 - 86_400) }
+
     static let guestSuite = "velov-sample-guest"
     static let forgottenKey = "sample.session.forgotten"
 
@@ -134,6 +136,7 @@ struct SampleService: VelovService {
         precondition(screen?.asGuest != true, "An account request started while browsing without an account")
         precondition(!SampleData.sessionForgotten, "An account request started after the session was forgotten")
     }
+    private var sinceLaunch: TimeInterval { Date().timeIntervalSince(SampleData.now) }
     private func pause() async { if slow { try? await Task.sleep(for: .seconds(8)) } }
     private func lost(_ message: String) -> Outcome {
         var lost = Outcome.refusal("network", message)
@@ -152,6 +155,10 @@ struct SampleService: VelovService {
     func logout() async -> Bool { true }
     func dashboard() async throws -> Dashboard {
         account()
+        if screen == .accountReturns {
+            if sinceLaunch < 8 { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
+            try? await Task.sleep(for: .seconds(12))
+        }
         if screen == .accountSlow { try? await Task.sleep(for: .seconds(12)) }
         if screen == .expiredSession { throw VelovError(.expired, Messages.sessionExpired) }
         if screen?.failsAccount == true { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
@@ -169,7 +176,6 @@ struct SampleService: VelovService {
         return data
     }
     func stations() async throws -> StationData {
-        let sinceLaunch = Date().timeIntervalSince(SampleData.now)
         if screen == .stationsFailure || screen == .stationsLate && sinceLaunch < 10 { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
         var stations = SampleData.stations
         if screen == .stationEmptied, sinceLaunch > 30 {
@@ -185,6 +191,7 @@ struct SampleService: VelovService {
     func bike(_ number: Int) async throws -> Bike? { SampleData.bikes.first { $0.number == number } ?? SampleData.bikes[0] }
     func bookings() async throws -> [Booking] {
         account()
+        if screen == .bookingUsed { return sinceLaunch < 15 ? [SampleData.booking(minutesLeft: 0.75)] : [] }
         return booking.map { [$0] } ?? []
     }
     func forgetStats() async {}
@@ -203,8 +210,8 @@ struct SampleService: VelovService {
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
         await pause()
-        if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked { return (lost(Messages.unlockNoAnswer), nil) }
-        if screen == .unlockRefused { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
+        if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked || screen == .unlockRefuted { return (lost(Messages.unlockNoAnswer), nil) }
+        if screen == .unlockRefused || screen == .stationsLate { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200, transactionState: "OK"), [])
     }
     func watchUnlock(bikeNumber: Int) async throws -> Trip? {
@@ -226,6 +233,7 @@ struct SampleService: VelovService {
     }
     func setFavorite(station: Int, on: Bool) async throws -> Outcome {
         account()
+        if screen == .favoriteSlow { try? await Task.sleep(for: .seconds(8)) }
         if screen == .favoriteUncertain {
             try? await Task.sleep(for: .seconds(10))
             return lost(Messages.changeNoAnswer)

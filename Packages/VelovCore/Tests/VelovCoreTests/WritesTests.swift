@@ -64,12 +64,12 @@ final class WritesTests: XCTestCase {
     func testReleaseRefusalsMapToTheAppsFrenchMessagesAndKeepTheRawCodeAndMessage() async throws {
         let (reserved, _) = try await release(.json(["code": "trips.exception.bookings.already.reserved", "message": "Bike reserved by another user"], status: 404))
         XCTAssertEqual([reserved.ok ? "ok" : "no", String(reserved.httpStatus), reserved.code, reserved.detail], ["no", "404", "trips.exception.bookings.already.reserved", "Bike reserved by another user"])
-        XCTAssert(reserved.message!.hasPrefix("Vélo réservé par un autre usager"))
-        for (code, message) in [("kiwi.exception.customer.insuffisant.right", "Abonnement hors validité."),
-                                ("trips.exception.invalid.customer.maxBikesRented", "Impossible de libérer le vélo, un autre trajet est en cours."),
-                                ("kiwi.exception.customer.rent.time.limit", "Délai entre deux courses non écoulé."),
+        XCTAssert(reserved.message!.hasPrefix("Ce vélo est réservé par un autre usager"))
+        for (code, message) in [("kiwi.exception.customer.insuffisant.right", "Votre abonnement n’est pas valide en ce moment."),
+                                ("trips.exception.invalid.customer.maxBikesRented", "Vous avez déjà un trajet en cours. Terminez-le avant de prendre un autre vélo."),
+                                ("kiwi.exception.customer.rent.time.limit", "Il faut attendre un peu entre deux trajets. Réessayez dans quelques minutes."),
                                 ("kiwi.exception.customer.paymentmode.not.valid", "Veuillez mettre à jour votre mode de paiement."),
-                                ("kiwi.exception.no.release.bike", "Problème technique lors de la libération du vélo.")] {
+                                ("kiwi.exception.no.release.bike", "Un problème technique empêche de libérer ce vélo.")] {
             let (outcome, _) = try await release(.json(["code": code], status: 400))
             XCTAssertEqual(outcome.message, message)
         }
@@ -78,7 +78,7 @@ final class WritesTests: XCTestCase {
     func testARefusalWithoutAJSONBodyFallsBackToTheBlootHeaderOrToTheSessionMessageOnA403() async throws {
         let (header, _) = try await release(.status(400, headers: ["Bloot-Error-Code": "kiwi.exception.customer.insuffisant.right"]))
         XCTAssertEqual(header.code, "kiwi.exception.customer.insuffisant.right")
-        XCTAssertEqual(header.message, "Abonnement hors validité.")
+        XCTAssertEqual(header.message, "Votre abonnement n’est pas valide en ce moment.")
         let (tomcat, _) = try await release(.status(403, body: "<html><body>HTTP Status 403</body></html>"))
         XCTAssertNil(tomcat.code)
         XCTAssert(tomcat.message!.contains("session"))

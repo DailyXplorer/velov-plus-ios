@@ -3,7 +3,7 @@ import Foundation
 private let french = Locale(identifier: "fr_FR")
 
 public func stationTitle(_ name: String) -> String {
-    let stripped = name.replacing(/^\d+\s*[-–\/]\s*/, with: "")
+    let stripped = name.replacing(/^\d+\s*[-–\/]\s*/, with: "").replacing(/^(?i)lyon\s*\(?\s*0?\d{1,2}\s*\)?\s*[-–]\s*/, with: "")
     var characters = Array(stripped.lowercased(with: french))
     let openers: Set<Character> = ["/", "(", "-", "’", "'"]
     for index in characters.indices where characters[index].isLetter {

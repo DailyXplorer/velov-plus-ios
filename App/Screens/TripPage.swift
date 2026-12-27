@@ -15,15 +15,16 @@ struct TripPage: View {
         PushedPage(title: "Trajet") {
             VStack(alignment: .leading, spacing: Space.label) {
                 PageTitle(title: "Trajet")
-                tripTimes(trip)
+                TripTimes(trip: trip)
             }
         } content: {
+            bike.padding(.bottom, Space.titleToContent)
             VStack(alignment: .leading, spacing: Space.row) {
                 stop("Départ", trip.startStation, trip.startStand)
                 stop("Arrivée", trip.endStation, trip.endStand)
             }
             facts.padding(.top, Layout.headerBottom)
-            if let points = pointsLine { Text(points).typo(.label(.small)).foregroundStyle(Palette.inkSoft).padding(.top, Space.cards) }
+            if let points = tripPoints(trip) { Text(points).typo(.body(.base)).foregroundStyle(Palette.inkSoft).fixedSize(horizontal: false, vertical: true).padding(.top, Space.cards) }
             if trip.litigious { litigious }
             if let bike = trip.bikeNumber, !rated, canRate(trip) {
                 RateBike(trip: trip, bikeNumber: bike) {
@@ -32,7 +33,21 @@ struct TripPage: View {
                 }
                 .padding(.top, Space.cards)
             }
-            details.padding(.top, Space.label)
+            if rated || trip.token != nil || trip.status != "FINISHED" { details.padding(.top, Space.label) }
+        }
+    }
+
+    private var bike: some View {
+        HStack {
+            Eyebrow(icon: trip.bikeType == .electrical ? .lightning : .personSimpleBike,
+                    text: trip.bikeType == .electrical ? "Électrique" : trip.bikeType == .mechanical ? "Mécanique" : "Vélo’v")
+            Spacer()
+            if let number = trip.bikeNumber {
+                NavigationLink(value: Route.bike(BikeRoute(number: number, station: nil))) {
+                    TextLinkLabel(title: "Vélo \(number)", trailing: .caret)
+                }
+                .buttonStyle(.press)
+            }
         }
     }
 
@@ -66,15 +81,6 @@ struct TripPage: View {
         }
     }
 
-    private var pointsLine: String? {
-        let earned = Int(trip.pointsEarned), spent = Int(trip.pointsSpent)
-        let points = { (count: Int) in "\(formatNumber(count)) point\(count > 1 ? "s" : "")" }
-        if earned > 0 && spent > 0 { return "+\(points(earned)) gagné\(earned > 1 ? "s" : "") · \(formatNumber(spent)) dépensé\(spent > 1 ? "s" : "")" }
-        if earned > 0 { return "+\(points(earned)) gagné\(earned > 1 ? "s" : "")" }
-        if spent > 0 { return "\(points(spent)) dépensé\(spent > 1 ? "s" : "")" }
-        return nil
-    }
-
     private var litigious: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
             Text("Vélo’v a signalé ce trajet comme litigieux.").typo(.body(.small)).foregroundStyle(Palette.ink)
@@ -93,20 +99,8 @@ struct TripPage: View {
     private var details: some View {
         Disclosure {
             VStack(alignment: .leading, spacing: 0) {
-                HStack {
-                    Eyebrow(icon: trip.bikeType == .electrical ? .lightning : .personSimpleBike,
-                            text: trip.bikeType == .electrical ? "Électrique" : trip.bikeType == .mechanical ? "Mécanique" : "Vélo’v")
-                    Spacer()
-                    if let number = trip.bikeNumber {
-                        NavigationLink(value: Route.bike(BikeRoute(number: number, station: nil))) {
-                            TextLinkLabel(title: "Vélo \(number)", trailing: .caret)
-                        }
-                        .buttonStyle(.press)
-                    }
-                }
-                .padding(.top, Space.label)
                 VStack(spacing: 0) {
-                    if rated { DetailRow("Note du vélo", "Déjà noté") }
+                    if rated { DetailRow("Note du vélo", "Vous avez déjà noté ce vélo") }
                     if let token = trip.token {
                         DetailRow(label: "Code du trajet") {
                             HStack(spacing: Space.pair) {
@@ -120,7 +114,7 @@ struct TripPage: View {
                             }
                         }
                     }
-                    if trip.status != "FINISHED" { DetailRow("Statut", Messages.tripStatuses[trip.status] ?? "Inconnu") }
+                    if trip.status != "FINISHED" { DetailRow("Statut", Messages.tripStatuses[trip.status] ?? trip.status) }
                 }
                 .padding(.top, Space.label)
             }

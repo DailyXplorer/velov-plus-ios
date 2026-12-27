@@ -23,7 +23,7 @@ final class ProfileDraftTests: XCTestCase {
         draft.lastName = "Dupont"
         draft.firstName = "J3an"
         guard case .failure(let problem)? = reviewProfile(profile, draft) else { return XCTFail("accepted") }
-        XCTAssertEqual(problem.message, "Prénom invalide : lettres, espaces, apostrophes et traits d’union uniquement, 50 caractères au plus.")
+        XCTAssertEqual(problem.message, "Ce prénom n’est pas valide. Utilisez uniquement des lettres, des espaces, des apostrophes et des traits d’union, avec 50\u{a0}caractères au plus.")
     }
 
     func testTheOtherFieldsKeepTheirChecksAndOnlyWhatChangedIsSent() throws {

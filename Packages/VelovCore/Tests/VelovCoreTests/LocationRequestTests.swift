@@ -79,7 +79,7 @@ final class LocationRequestTests: XCTestCase {
     func testEachFailureHasItsOwnPlainMessage() {
         XCTAssertEqual(LocationFailure.denied.message, "Autorisez la localisation dans Réglages pour trouver les stations autour de vous.")
         XCTAssertEqual(LocationFailure.timedOut.message, "La localisation a pris trop de temps. Réessayez.")
-        XCTAssertEqual(LocationFailure.unavailable.message, "Position introuvable pour le moment.")
+        XCTAssertEqual(LocationFailure.unavailable.message, "Votre position est introuvable pour le moment.")
         XCTAssertEqual(LocationFailure.servicesOff.message, "Le service de localisation est désactivé sur ce téléphone.")
         XCTAssertEqual(LocationFailure.denied.action, .openSettings)
         XCTAssertEqual(LocationFailure.servicesOff.action, .openSettings)

@@ -219,7 +219,7 @@ struct SummaryCard<Value: View>: View {
                 value().foregroundStyle(Palette.white).lineLimit(1).minimumScaleFactor(0.5).padding(.top, Space.card)
                 Spacer(minLength: Space.titleToContent)
                 HStack(spacing: Space.pair) {
-                    Text(detail).typo(.body(.micro)).lineLimit(2, reservesSpace: reservesTwoLines).multilineTextAlignment(.leading)
+                    Text(detail).typo(.body(.small)).lineLimit(2, reservesSpace: reservesTwoLines).multilineTextAlignment(.leading)
                     Spacer(minLength: 0)
                     CircleArrow(style: .onCard, size: 24)
                 }
@@ -352,16 +352,25 @@ struct StateView: View {
 }
 
 struct ErrorNotice: View {
-    let failure: LoadFailure
+    let message: String
     var pending = false
     let retry: () -> Void
+
+    init(message: String, pending: Bool = false, retry: @escaping () -> Void) {
+        self.message = message; self.pending = pending; self.retry = retry
+    }
+
+    init(failure: LoadFailure, pending: Bool = false, retry: @escaping () -> Void) {
+        self.init(message: failure.message, pending: pending, retry: retry)
+    }
+
     var body: some View {
         HStack(spacing: Space.row) {
-            Text(failure.message).typo(.body(.base)).foregroundStyle(Palette.formError).fixedSize(horizontal: false, vertical: true)
+            Text(message).typo(.body(.base)).foregroundStyle(Palette.formError).fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
             PillButton("Réessayer", variant: .secondary, pending: pending, action: retry)
         }
-        .announced(failure.message)
+        .announced(message)
     }
 }
 
@@ -461,20 +470,21 @@ struct ConfirmToggle: View {
 }
 
 struct OnRedPill: View {
-    let icon: IconName
+    var icon: IconName?
     let title: String
-    var fullWidth = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: Layout.iconGap) {
-                Icon(icon, .light, size: 16).foregroundStyle(Palette.white)
-                    .frame(width: 32, height: 32).background(Circle().fill(Palette.red))
-                Text(title).typo(.caps(.button)).foregroundStyle(Palette.ink).fixedSize()
+                if let icon {
+                    Icon(icon, .light, size: 16).foregroundStyle(Palette.white)
+                        .frame(width: 32, height: 32).background(Circle().fill(Palette.red))
+                }
+                Text(title).typo(.caps(icon == nil ? .tag : .button)).foregroundStyle(Palette.ink).fixedSize()
             }
-            .padding(.leading, (Layout.control - 32) / 2).padding(.trailing, Space.card)
-            .frame(maxWidth: fullWidth ? .infinity : nil, minHeight: Layout.control, alignment: .leading)
+            .padding(.leading, icon == nil ? Space.label : (Layout.control - 32) / 2).padding(.trailing, icon == nil ? Space.label : Space.card)
+            .frame(maxWidth: .infinity, minHeight: Layout.control)
             .background(Capsule().fill(Palette.white))
             .contentShape(Capsule())
         }
@@ -482,38 +492,35 @@ struct OnRedPill: View {
     }
 }
 
-struct RedBanner: View {
+struct RedBanner<Actions: View>: View {
     let icon: IconName
     let value: String?
     let label: String
-    var pill: OnRedPill?
+    let title: String
+    let detail: String?
+    @ViewBuilder let actions: () -> Actions
     private let inset: CGFloat = 6
 
     var body: some View {
-        Group {
-            if let pill {
-                ViewThatFits(in: .horizontal) {
-                    row(pill)
-                    VStack(alignment: .leading, spacing: inset) {
-                        clock.padding(.leading, Space.row - inset).frame(minHeight: Layout.control)
-                        OnRedPill(icon: pill.icon, title: pill.title, fullWidth: true, action: pill.action)
-                    }
-                    .padding(inset)
+        VStack(alignment: .leading, spacing: Space.cards) {
+            HStack(spacing: Space.cards) {
+                clock
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title).typo(.body(.lead, medium: true)).lineLimit(2)
+                    if let detail { Text(detail).typo(.body(.small)).lineLimit(2) }
                 }
-            } else {
-                row(nil)
+                .fixedSize(horizontal: false, vertical: true)
+                Spacer(minLength: 0)
             }
+            .padding(.leading, Space.cards - inset).padding(.trailing, Space.label).padding(.top, inset)
+            .foregroundStyle(Palette.white)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel([label, label.hasPrefix(title) ? nil : title, detail].compactMap { $0 }.joined(separator: ", "))
+            if Actions.self != EmptyView.self { EqualCells(spacing: Space.label) { actions() } }
         }
-        .background(RoundedRectangle(cornerRadius: Radius.card, style: .continuous).fill(Palette.red))
-    }
-
-    private func row(_ pill: OnRedPill?) -> some View {
-        HStack(spacing: 0) {
-            clock
-            Spacer(minLength: Space.pair)
-            pill
-        }
-        .padding(.leading, Space.row).padding(.trailing, inset).padding(.vertical, inset)
+        .padding(inset)
+        .padding(.bottom, Actions.self == EmptyView.self ? inset : 0)
+        .background(RoundedRectangle(cornerRadius: Radius.card + inset, style: .continuous).fill(Palette.red))
     }
 
     private var clock: some View {
@@ -526,9 +533,6 @@ struct RedBanner: View {
                     .overlay(alignment: .leading) { Text(value).typo(.countdown).fixedSize() }
             }
         }
-        .foregroundStyle(Palette.white)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(label)
     }
 }
 

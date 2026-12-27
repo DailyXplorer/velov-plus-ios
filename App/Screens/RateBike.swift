@@ -151,7 +151,7 @@ struct TripEndedSheet: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             SheetHeading(title: "Trajet terminé", closeDisabled: rating) { dismiss() }
-            tripTimes(trip).padding(.top, Space.pair)
+            TripTimes(trip: trip).padding(.top, Space.pair)
             VStack(alignment: .leading, spacing: Space.pair) {
                 Text("Arrivée").typo(.caps(.label)).foregroundStyle(Palette.inkSoft)
                 HStack(alignment: .firstTextBaseline, spacing: Space.label) {
@@ -185,17 +185,11 @@ struct TripEndedSheet: View {
     private var rating: Bool { model.operations.get(OperationKey.rate(trip.id))?.status == .sending }
 
     private var isRateable: Bool { trip.isRated != true && !model.ratedHere.contains(trip.id) && canRate(trip) }
-
 }
 
-func tripTimes(_ trip: Trip) -> some View {
-    HStack(spacing: 0) {
-        if let start = trip.startedAt {
-            Text(verbatim: "\(formatDate(start, .dayLongMonthYear)) · ").typo(.body(.base))
-            Text(formatDate(start, .time) + (trip.endedAt.map { " → \(formatDate($0, .time))" } ?? "")).typo(.body(.base))
-        } else {
-            Text("Date indisponible").typo(.body(.base))
-        }
+struct TripTimes: View {
+    let trip: Trip
+    var body: some View {
+        Text(verbatim: tripTimes(trip)).typo(.body(.base)).foregroundStyle(Palette.inkSoft).fixedSize(horizontal: false, vertical: true)
     }
-    .foregroundStyle(Palette.inkSoft)
 }

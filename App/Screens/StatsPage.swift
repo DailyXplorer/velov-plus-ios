@@ -72,7 +72,7 @@ private func niceMax(_ value: Double) -> Double {
 }
 
 private func axisText(_ text: String) -> some View {
-    Text(text).typo(.body(.micro)).foregroundStyle(Palette.inkSoft).fixedSize()
+    Text(text).typo(.body(.meta)).foregroundStyle(Palette.inkSoft).fixedSize()
 }
 
 private let gap = Space.cards
@@ -88,7 +88,7 @@ struct StatsPage: View {
     var body: some View {
         ScrollViewReader { proxy in
             PushedPage("Statistiques", refresh: { await load(refresh: true) }) {
-                BookingBanners()
+                Banners()
                 switch state {
                 case .loading: skeleton
                 case .failed(let failure):
@@ -115,11 +115,11 @@ struct StatsPage: View {
                     StatCard(icon: card.icon, label: card.label, value: card.value, unit: card.unit, detail: "—").skeleton()
                 }
             }
-            Panel(title: "Temps à vélo par mois", tips: true) { Skeleton(height: 220) }
-            Panel(title: "Horaires de départ", tips: true) { HeatmapSkeleton() }
+            Panel(title: "Temps à vélo par mois") { Skeleton(height: 220) }
+            Panel(title: "Horaires de départ") { HeatmapSkeleton() }
             Panel(title: "Répartition par type de vélo") {
                 VStack(spacing: Space.card) {
-                    Shimmer(radius: Radius.capsule).frame(width: 152, height: 152).mask(Circle().strokeBorder(.black, lineWidth: 22)).accessibilityHidden(true)
+                    Shimmer(radius: Radius.capsule).frame(width: 152, height: 152).mask(Circle().inset(by: 2).strokeBorder(.black, lineWidth: 22)).accessibilityHidden(true)
                     VStack(spacing: 0) {
                         ForEach(["Électrique", "Mécanique"], id: \.self) { label in
                             HStack(spacing: Space.label) {
@@ -182,13 +182,13 @@ struct StatsView: View {
             SelectField(label: "Période", hideLabel: true, value: $period, options: Self.periods)
                 .zIndex(2)
                 .padding(.bottom, Space.pair)
-            if !stats.complete { Text("Historique partiel").typo(.body(.meta)).foregroundStyle(Palette.inkSoft).padding(.top, Space.pair) }
+            if !stats.complete { Text("Votre historique n’est pas encore complet.").typo(.body(.small)).foregroundStyle(Palette.inkSoft).padding(.top, Space.pair) }
             Headline(data: data, balance: stats.balance)
             if data.trips == 0 {
-                StateView(stats.all.trips > 0 ? "Aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet.")
+                StateView(stats.all.trips > 0 ? "Vous n’avez fait aucun trajet sur cette période." : "Vos statistiques apparaîtront après votre premier trajet.")
             } else {
-                Panel(title: data.unit == .day ? "Temps à vélo par jour" : "Temps à vélo par mois", tips: true) { MinutesChart(data: data, focus: $focus) }.id("panel-charts")
-                Panel(title: "Horaires de départ", tips: true) { Heatmap(data: data, focus: $focus) }.id("panel-heatmap")
+                Panel(title: data.unit == .day ? "Temps à vélo par jour" : "Temps à vélo par mois") { MinutesChart(data: data, focus: $focus) }.id("panel-charts")
+                Panel(title: "Horaires de départ") { Heatmap(data: data, focus: $focus) }.id("panel-heatmap")
                 Panel(title: "Répartition par type de vélo") { BikeTypes(data: data, focus: $focus) }.id("panel-donut")
                 Panel(title: "Records") { Records(records: data.records) }.id("panel-records")
                 if !data.stations.isEmpty { Panel(title: "Stations les plus utilisées") { Ranking(items: data.stations) } }
@@ -245,23 +245,22 @@ private struct StatCard: View {
         VStack(alignment: .leading, spacing: 0) {
             CardTag(icon: icon, text: label, size: .stat)
             (Text(value.glyphic) + Text(unit.map { "\u{a0}\($0)" } ?? "").font(Typo.title(.unit).font))
-                .typo(.title(.figureS)).foregroundStyle(Palette.white).lineLimit(1).minimumScaleFactor(0.5).padding(.top, Space.titleToContent)
+                .typo(.title(.figureS)).foregroundStyle(Palette.ink).lineLimit(1).minimumScaleFactor(0.5).padding(.top, Space.titleToContent)
             Spacer(minLength: Space.titleToContent)
-            if let detail { Text(detail).typo(.body(.micro)).foregroundStyle(Palette.white).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
+            if let detail { Text(detail).typo(.body(.meta)).foregroundStyle(Palette.inkSoft).lineLimit(2).fixedSize(horizontal: false, vertical: true) }
         }
         .frame(maxWidth: .infinity, minHeight: 132 - 2 * Space.cardCompact, alignment: .topLeading)
-        .card(.red, compact: true)
+        .card(.mist, compact: true)
         .accessibilityElement(children: .combine)
     }
 }
 
 private struct Panel<Content: View>: View {
     let title: String
-    var tips = false
     @ViewBuilder let content: () -> Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: tips ? Space.titleToContent + tipBand : Space.titleToContent) {
+        VStack(alignment: .leading, spacing: Space.titleToContent) {
             Text(title).typo(.title(.card)).foregroundStyle(Palette.ink).accessibilityAddTraits(.isHeader)
             content()
         }
@@ -276,18 +275,17 @@ private enum ChartFocus: Equatable {
     case part(String)
 }
 
-private let tipBand: CGFloat = 56
-private let tipGap: CGFloat = 10
+private let tipGap: CGFloat = 6
 
 private struct ChartTip: View {
     let title: String
     let detail: String
     var body: some View {
-        VStack(alignment: .leading, spacing: Space.pair) {
+        VStack(alignment: .leading, spacing: 0) {
             Text(title).typo(.body(.meta, medium: true)).foregroundStyle(Palette.ink)
             Text(detail).typo(.body(.meta)).foregroundStyle(Palette.inkSoft)
         }
-        .padding(.horizontal, Space.cards).padding(.vertical, Space.label)
+        .padding(.horizontal, Space.cards).padding(.vertical, 6)
         .ringed(RoundedRectangle(cornerRadius: Radius.inner, style: .continuous))
         .fixedSize(horizontal: false, vertical: true)
     }
@@ -506,18 +504,20 @@ private struct BikeTypes: View {
     var body: some View {
         let parts = [
             Part(key: "electrical", label: "Électrique", spoken: "en électrique", count: data.bikeTypes.electrical, color: Palette.red, selected: Palette.redDeep),
-            Part(key: "mechanical", label: "Mécanique", spoken: "en mécanique", count: data.bikeTypes.mechanical, color: Palette.segment, selected: Palette.segmentSelected),
-            Part(key: "unknown", label: "Non renseigné", spoken: "sans type connu", count: data.bikeTypes.unknown, color: Palette.mist, selected: Palette.segmentSelected)
+            Part(key: "mechanical", label: "Mécanique", spoken: "en mécanique", count: data.bikeTypes.mechanical, color: Palette.ink, selected: Palette.ink),
+            Part(key: "unknown", label: "Non renseigné", spoken: "sans type connu", count: data.bikeTypes.unknown, color: Palette.inkFaint, selected: Palette.inkFaint)
         ].filter { $0.count > 0 }
         let selected: String? = if case .part(let key) = focus { key } else { nil }
         let total = max(1, data.trips)
         let share = { (count: Int) in "\(Int((Double(count) / Double(total) * 100).rounded()))\u{a0}%" }
         let size: CGFloat = 152
         let thickness: CGFloat = 22
+        let swell: CGFloat = 2
         VStack(spacing: Space.card) {
             ZStack {
                 Chart(parts) { part in
-                    SectorMark(angle: .value("Trajets", part.count), innerRadius: .fixed(size / 2 - thickness), outerRadius: .fixed(size / 2), angularInset: parts.count > 1 ? 1 : 0)
+                    SectorMark(angle: .value("Trajets", part.count), innerRadius: .fixed(size / 2 - swell - thickness - (selected == part.key ? swell : 0)),
+                               outerRadius: .fixed(size / 2 - (selected == part.key ? 0 : swell)), angularInset: parts.count > 1 ? 1 : 0)
                         .foregroundStyle(selected == part.key ? part.selected : part.color)
                 }
                 .chartLegend(.hidden)
@@ -527,7 +527,7 @@ private struct BikeTypes: View {
                         Text("\(plural(part.count, "trajet")), soit \(share(part.count))").typo(.body(.meta)).foregroundStyle(Palette.inkSoft)
                     }
                     .multilineTextAlignment(.center)
-                    .frame(width: size - 2 * thickness - 8)
+                    .frame(width: size - 2 * (thickness + 2 * swell) - 4)
                 }
             }
             .frame(width: size, height: size)
@@ -539,7 +539,7 @@ private struct BikeTypes: View {
                 ForEach(parts) { part in
                     Button { focus = selected == part.key ? nil : .part(part.key) } label: {
                         HStack(spacing: Space.label) {
-                            Circle().fill(part.color).frame(width: 10, height: 10).overlay(Circle().strokeBorder(part.key == "unknown" ? Palette.inkLine : .clear, lineWidth: 1))
+                            Circle().fill(part.color).frame(width: 10, height: 10)
                             Text(part.label).typo(.body(.small)).foregroundStyle(Palette.ink)
                             Spacer(minLength: 0)
                             Text(share(part.count)).typo(.label(.small)).foregroundStyle(Palette.ink)

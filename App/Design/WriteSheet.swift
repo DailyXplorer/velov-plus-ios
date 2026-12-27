@@ -17,9 +17,8 @@ struct FormError: View {
 }
 
 struct UncertainNote: View {
-    var unlock = false
     var body: some View {
-        Text(unlock ? Messages.uncertainUnlock : Messages.uncertain)
+        Text(Messages.uncertain)
             .typo(.body(.base)).foregroundStyle(Palette.formError).fixedSize(horizontal: false, vertical: true)
     }
 }
@@ -27,12 +26,11 @@ struct UncertainNote: View {
 struct FailureBlock: View {
     let message: String
     var uncertain = false
-    var unlock = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             FormError(message)
-            if uncertain { UncertainNote(unlock: unlock).padding(.top, Space.label) }
+            if uncertain { UncertainNote().padding(.top, Space.label) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

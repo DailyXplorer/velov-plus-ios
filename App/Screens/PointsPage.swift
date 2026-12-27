@@ -13,7 +13,7 @@ struct PointsPage: View {
         let invite = rewards.rules.first { $0.name == "PROMOCODE" }
         VStack(alignment: .leading, spacing: 0) {
             EqualCells(spacing: Space.cards) {
-                PointsFigure(icon: .starFour, label: "Solde actuel", value: rewards.balance.map { formatNumber($0) } ?? "—")
+                PointsFigure(icon: .starFour, label: "Solde", value: rewards.balance.map { formatNumber($0) } ?? "—")
                 PointsFigure(icon: .trendUp, label: "Total gagné", value: rewards.total.map { formatNumber($0) } ?? "—")
             }
             .fixedSize(horizontal: false, vertical: true)
@@ -37,7 +37,7 @@ struct PointsPage: View {
                                 amount: "\(movement.amount > 0 ? "+" : "")\(formatNumber(movement.amount))", credit: movement.amount > 0)
                     Hairline()
                 }
-                if rewards.movements.isEmpty { StateView("Aucun mouvement de points.") }
+                if rewards.movements.isEmpty { StateView("Vous n’avez pas encore gagné ni dépensé de points.") }
                 if rewards.movements.count > limit {
                     PillButton("Voir plus", variant: .secondary) { limit += 12 }.frame(maxWidth: .infinity).padding(.vertical, Space.actions)
                 }
@@ -71,12 +71,12 @@ struct PointsSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             EqualCells(spacing: Space.cards) {
-                PointsFigure(icon: .starFour, label: "Solde actuel", value: "0").skeleton()
+                PointsFigure(icon: .starFour, label: "Solde", value: "0").skeleton()
                 PointsFigure(icon: .trendUp, label: "Total gagné", value: "0").skeleton()
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(.bottom, Space.cards)
-            SettingRow(label: "Utilisation automatique", value: "Activée") { ConfirmToggle(label: "Utilisation automatique", on: true) {} }.skeleton()
+            SettingRow(label: "Utilisation automatique", value: "Activée", help: autoSpendHelp) { ConfirmToggle(label: "Utilisation automatique", on: true) {} }.skeleton()
             VStack(alignment: .leading, spacing: Space.label) {
                 Text("Inviter un ami").typo(.caps(.label))
                 Text("Échangez vos points contre un code à offrir à un ami.").typo(.body(.small))
@@ -106,6 +106,7 @@ struct PointsSkeleton: View {
 struct SettingRow<Control: View>: View {
     let label: String
     let value: String
+    var help: String?
     var surface = true
     @ViewBuilder let control: () -> Control
 
@@ -114,6 +115,7 @@ struct SettingRow<Control: View>: View {
             VStack(alignment: .leading, spacing: Space.label) {
                 Text(label).typo(.caps(.label)).foregroundStyle(Palette.inkSoft)
                 Text(value).typo(.title(.card)).foregroundStyle(Palette.ink)
+                if let help { Text(help).typo(.body(.small)).foregroundStyle(Palette.inkSoft).fixedSize(horizontal: false, vertical: true) }
             }
             Spacer(minLength: 0)
             control()
@@ -147,7 +149,7 @@ struct MovementRow: View {
         HStack(spacing: Space.card) {
             VStack(alignment: .leading, spacing: Space.pair) {
                 Text(label).typo(.body(.small, medium: true)).foregroundStyle(Palette.ink).ghost(ghost)
-                Text(date).typo(.body(.micro)).foregroundStyle(Palette.inkSoft).ghost(ghost)
+                Text(date).typo(.body(.small)).foregroundStyle(Palette.inkSoft).ghost(ghost)
             }
             Spacer()
             Text(verbatim: amount).typo(.body(.lead, medium: true)).foregroundStyle(Palette.ink).ghost(ghost)
@@ -157,6 +159,8 @@ struct MovementRow: View {
     }
 }
 
+private let autoSpendHelp = "Vos points paient les minutes au-delà du temps gratuit."
+
 struct AutoSpendSetting: View {
     let value: Bool?
     @Environment(AppModel.self) private var model
@@ -164,7 +168,7 @@ struct AutoSpendSetting: View {
     @State private var next = false
 
     var body: some View {
-        SettingRow(label: "Utilisation automatique", value: value == nil ? Messages.missing : value! ? "Activée" : "Désactivée") {
+        SettingRow(label: "Utilisation automatique", value: value == nil ? Messages.missing : value! ? "Activée" : "Désactivée", help: autoSpendHelp) {
             if let value {
                 ConfirmToggle(label: "Utilisation automatique des points", on: value) { next = !value; asking = true }
             }

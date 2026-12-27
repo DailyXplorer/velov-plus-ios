@@ -231,7 +231,7 @@ struct StationsPage: View {
         .frame(maxHeight: resultsHeight)
         .scrollDismissesKeyboard(.immediately)
         .clipShape(shape)
-        .ringed(shape)
+        .floatingGlass(shape)
     }
 
     private static let firstFound = 6

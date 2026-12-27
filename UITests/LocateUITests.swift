@@ -10,6 +10,7 @@ final class LocateUITests: XCTestCase {
             button.tap()
             return true
         }
+        app.resetAuthorizationStatus(for: .location)
         app.launch()
         let locate = app.buttons["Stations autour de moi"]
         XCTAssertTrue(locate.waitForExistence(timeout: 20))

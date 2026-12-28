@@ -109,7 +109,10 @@ struct BikeActionSheet: View {
         let far = action == .unlock && failure == nil && stopped == nil && (distance ?? 0) > Rules.releaseDistance
         return ConfirmScaffold(title: title, closeDisabled: busy, stacked: otherBike != nil, close: { dismiss() }) {
             if let failure {
-                FormError(message(failure))
+                VStack(alignment: .leading, spacing: Space.label) {
+                    FormError(message(failure))
+                    if !waiting, let pass, pass.canConfirm { Text(pass.note) }
+                }
             } else if let stopped {
                 stop(stopped)
             } else if action == .book {
@@ -240,7 +243,10 @@ struct BikeActionSheet: View {
         case .blocked(let message): notice = message
         case .refused(let outcome):
             Haptics.result(outcome)
-            if !outcome.isUncertain { refused = outcome }
+            if !outcome.isUncertain {
+                refused = outcome
+                await second.load()
+            }
         }
         return false
     }

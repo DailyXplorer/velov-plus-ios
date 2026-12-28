@@ -345,6 +345,7 @@ final class NavigationUITests: XCTestCase {
         app.buttons["Vérifier"].tap()
         XCTAssertTrue(visible(app, "Le déverrouillage n’a pas abouti"), "the refusal is about the unlock")
         shot("unlock-refuted")
+        sleep(1)
         labelled(app, "Réessayer").tap()
         XCTAssertTrue(visible(app, "Vérifiez le déverrouillage"), "the unlock is sent again")
         XCTAssertFalse(visible(app, NSPredicate(format: "label CONTAINS %@", "vous est réservé pendant"), timeout: 2), "no booking is sent")

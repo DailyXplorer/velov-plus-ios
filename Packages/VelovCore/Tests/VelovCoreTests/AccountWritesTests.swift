@@ -233,6 +233,10 @@ final class AccountWritesTests: XCTestCase {
         XCTAssertEqual(fullStations(stations, query: "", position: GeoPoint(lat: 0, lon: 0)).map(\.number), [2, 1])
         XCTAssertEqual(fullStations(stations, query: "etoile", position: nil).map(\.number), [1])
         XCTAssertEqual(fullStations(stations, query: "2", position: nil).map(\.number), [2])
+        var villette = base; villette.number = 3001; villette.name = "Part-Dieu / Villette"
+        for query in ["part dieu", "Villette ", "villette part", "gare part-dieu"] {
+            XCTAssertEqual(fullStations(stations + [villette], query: query, position: nil).map(\.number), [3001], query)
+        }
     }
 
     func parts(_ call: Call) -> [(String, String)] {

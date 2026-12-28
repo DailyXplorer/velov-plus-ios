@@ -9,6 +9,11 @@ struct ToastBanner: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: Space.label) {
+            if toast.tone == .done {
+                Icon(.check, .bold, size: 14).foregroundStyle(Palette.white)
+                    .frame(width: 24, height: 24).background(Circle().fill(Palette.red))
+                    .frame(height: Layout.hit)
+            }
             VStack(alignment: .leading, spacing: 0) {
                 Text(toast.message).typo(.body(.base)).foregroundStyle(Palette.ink)
                     .fixedSize(horizontal: false, vertical: true)

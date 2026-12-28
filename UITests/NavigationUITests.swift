@@ -39,13 +39,17 @@ final class NavigationUITests: XCTestCase {
     func testContactSwipesBackToAccount() { assertSwipeBack("contactPage", page: "Écrire au service client", parent: "Compte") }
     func testJournalSwipesBackToAccount() { assertSwipeBack("journalPage", page: "Journal technique", parent: "Compte") }
 
-    private func visible(_ app: XCUIApplication, _ predicate: NSPredicate, timeout: TimeInterval = 5) -> Bool {
+    private func shown(_ query: XCUIElementQuery, timeout: TimeInterval = 5) -> XCUIElement? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
-            if app.staticTexts.matching(predicate).allElementsBoundByIndex.contains(where: { $0.isHittable }) { return true }
+            if let element = query.allElementsBoundByIndex.first(where: { $0.isHittable }) { return element }
             Thread.sleep(forTimeInterval: 0.3)
         } while Date() < deadline
-        return false
+        return nil
+    }
+
+    private func visible(_ app: XCUIApplication, _ predicate: NSPredicate, timeout: TimeInterval = 5) -> Bool {
+        shown(app.staticTexts.matching(predicate), timeout: timeout) != nil
     }
 
     private func visible(_ app: XCUIApplication, _ label: String, timeout: TimeInterval = 5) -> Bool {
@@ -90,6 +94,9 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(title.exists, "an edge swipe does not close the dialog while sending")
         shot("held-while-sending")
         XCTAssertTrue(title.waitForNonExistence(timeout: 20), "the dialog closes itself once the booking is sent")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Le vélo 20449 vous est réservé pendant")), "a banner confirms the booking")
+        shot("booking-confirmed")
+        tap(app, "Fermer")
         XCTAssertTrue(visible(app, "Vélo 20449"), "the edge swipe did not pop the bike page behind the dialog")
     }
 
@@ -115,7 +122,7 @@ final class NavigationUITests: XCTestCase {
         let signIn = app.buttons["Se connecter"]
         XCTAssertTrue(signIn.waitForExistence(timeout: 30) && signIn.isHittable, "Se connecter is in the Stations header")
         XCTAssertTrue(visible(app, "Stations"))
-        for tab in ["Accueil", "Trajets", "Points", "Compte", "Mon compte"] {
+        for tab in ["Accueil", "Trajets", "Points", "Compte", "Se déconnecter"] {
             XCTAssertFalse(app.buttons[tab].exists, "a guest has no \(tab)")
         }
         shot("guest-stations")
@@ -157,8 +164,405 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(confirm.waitForExistence(timeout: 10))
         confirm.tap()
         XCTAssertFalse(visible(app, NSPredicate(format: "label CONTAINS %@", "ne peut pas suivre cette action"), timeout: 3), "the unlock is not refused as unsaved")
-        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10), "the unlock is sent and the sheet closes")
+        XCTAssertTrue(confirm.waitForNonExistence(timeout: 10), "the unlock is sent once")
+        XCTAssertTrue(visible(app, "Le vélo est déverrouillé"), "the sheet turns into the countdown at the dock")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Il reste ")), "the seconds left are read aloud")
         shot("booking-without-account")
+        app.buttons["J’ai mon vélo"].tap()
+        XCTAssertTrue(app.buttons["J’ai mon vélo"].waitForNonExistence(timeout: 5), "the countdown closes")
+    }
+
+    private func assertUnlockFoundWithoutCountdown(_ screen: String, _ check: (XCUIApplication) -> Void = { _ in }) {
+        let app = launch(screen)
+        let unlock = app.buttons["Déverrouiller"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 30))
+        unlock.tap()
+        let confirm = app.buttons["Confirmer"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 10))
+        confirm.tap()
+        XCTAssertTrue(visible(app, "Vérifiez le déverrouillage"), "the answer is lost")
+        shot("\(screen)-lost")
+        check(app)
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "Votre trajet avec le vélo 20449 a commencé."), timeout: 10), "a sentence says the trip has started")
+        shot("\(screen)-found")
+        XCTAssertFalse(app.buttons["J’ai mon vélo"].exists, "no countdown: the bike has already left the dock")
+        XCTAssertTrue(app.buttons["Vérifier"].waitForNonExistence(timeout: 5), "the sheet closes")
+    }
+
+    func testAnUnlockFoundByTheAutomaticCheckShowsNoCountdown() { assertUnlockFoundWithoutCountdown("unlockFollowed") }
+    func testAnUnlockFoundByTheVerifyButtonShowsNoCountdown() { assertUnlockFoundWithoutCountdown("unlockChecked") { $0.buttons["Vérifier"].tap() } }
+
+    func testEveryTabOffersToRefreshAndToSignOut() {
+        let app = launch("overview")
+        XCTAssertTrue(app.buttons["Explorer les stations"].waitForExistence(timeout: 30))
+        for tab in ["Accueil", "Trajets", "Points", "Stations", "Compte"] {
+            tap(app, tab)
+            guard let refresh = shown(app.buttons.matching(identifier: "Actualiser")), let out = shown(app.buttons.matching(identifier: "Se déconnecter")) else {
+                XCTFail("Actualiser and Se déconnecter are at the top of \(tab)")
+                continue
+            }
+            XCTAssertEqual(refresh.frame.midY, out.frame.midY, accuracy: 1, "both buttons share one row on \(tab)")
+            XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Mis à jour à "), timeout: 5), "\(tab) says when it was read")
+        }
+    }
+
+    func testAFavouriteIsSavedInOneTap() {
+        let app = launch("stationSheet")
+        let add = app.buttons["Ajouter aux favoris"], remove = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(add.waitForExistence(timeout: 30) || remove.exists)
+        let (star, other) = add.exists ? (add, remove) : (remove, add)
+        star.tap()
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "vos favoris")), "a sentence confirms the change")
+        shot("favourite-saved")
+        XCTAssertTrue(other.waitForExistence(timeout: 5), "the star shows the new state")
+        XCTAssertFalse(app.buttons["Confirmer"].exists, "no question is asked")
+        other.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        XCTAssertTrue(star.waitForExistence(timeout: 10), "the page below the banner still answers")
+    }
+
+    private func pin(_ app: XCUIApplication, _ station: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label MATCHES %@", "\(NSRegularExpression.escapedPattern(for: station)), [0-9]+\u{a0}vélos?")).firstMatch
+    }
+
+    private func labelled(_ app: XCUIApplication, _ label: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label ==[c] %@", label)).firstMatch
+    }
+
+    func testAnUncertainFavouriteAsksOnlyOnItsOwnStation() {
+        let app = launch("favoriteUncertain")
+        let star = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(star.waitForExistence(timeout: 30), "Bellecour is a favourite")
+        star.tap()
+        XCTAssertTrue(app.buttons["Vérifier"].waitForExistence(timeout: 15), "the station still open offers to check")
+
+        let moved = launch("favoriteUncertain")
+        XCTAssertTrue(star.waitForExistence(timeout: 30))
+        star.tap()
+        let field = moved.textFields["Rechercher une station"]
+        field.tap()
+        field.typeText("perrache")
+        let found = moved.buttons.matching(NSPredicate(format: "label BEGINSWITH %@ AND label CONTAINS %@", "Perrache", "0\u{a0}place")).firstMatch
+        XCTAssertTrue(found.waitForExistence(timeout: 5))
+        found.tap()
+        XCTAssertTrue(moved.buttons["Ajouter aux favoris"].waitForExistence(timeout: 5), "another station is open")
+        XCTAssertTrue(visible(moved, NSPredicate(format: "label CONTAINS %@", "La station Bellecour / St Exupéry a peut-être été retirée de vos favoris."), timeout: 15), "a sentence names the station that was sent")
+        shot("favourite-uncertain-elsewhere")
+        XCTAssertFalse(moved.buttons["Vérifier"].exists || moved.buttons["Confirmer"].exists, "no question about the station now open")
+        XCTAssertTrue(moved.buttons["Ajouter aux favoris"].exists, "the station now open is unchanged")
+    }
+
+    func testAnUncertainFavouriteAsksOnItsStationOpenedAgain() {
+        let app = launch("favoriteUncertain")
+        let star = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(star.waitForExistence(timeout: 30))
+        star.tap()
+        app.buttons["Fermer"].firstMatch.tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForNonExistence(timeout: 5))
+        let station = pin(app, "Bellecour / St Exupéry")
+        XCTAssertTrue(station.waitForExistence(timeout: 5))
+        station.tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Vérifier"].waitForExistence(timeout: 15), "the station opened again offers to check")
+    }
+
+    func testAFavouriteBeingSavedHoldsNoBike() {
+        let app = launch("favoriteUncertain")
+        let star = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(star.waitForExistence(timeout: 30))
+        star.tap()
+        labelled(app, "Voir les vélos").tap()
+        let bike = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "20117")).firstMatch
+        XCTAssertTrue(bike.waitForExistence(timeout: 5))
+        bike.tap()
+        let book = labelled(app, "Réserver")
+        XCTAssertTrue(book.waitForExistence(timeout: 5))
+        book.tap()
+        let confirm = labelled(app, "Confirmer")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Le vélo 20117 vous est réservé pendant"), timeout: 3), "the booking does not wait for the star")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "a peut-être été retirée de vos favoris."), timeout: 15), "a sentence tells the uncertain star")
+        XCTAssertFalse(app.buttons["Vérifier"].exists, "no question over the bikes")
+    }
+
+    func testTheBikesStayOpenWhenTheirStationIsNoLongerAFavourite() {
+        let app = launch("favoriteSlow")
+        let station = pin(app, "Bellecour / St Exupéry")
+        XCTAssertTrue(station.waitForExistence(timeout: 30))
+        station.tap()
+        let star = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        star.tap()
+        labelled(app, "Voir les vélos").tap()
+        let bikes = app.buttons["Actualiser les vélos"]
+        XCTAssertTrue(bikes.waitForExistence(timeout: 5))
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "vos favoris"), timeout: 12), "the star is saved")
+        sleep(2)
+        XCTAssertTrue(bikes.exists, "the bikes stay open")
+    }
+
+    func testTheBikesStayOpenWhenTheAccountComesBack() {
+        let app = launch("accountReturns")
+        let retry = app.buttons["Réessayer"]
+        XCTAssertTrue(retry.waitForExistence(timeout: 30), "Accueil shows the map while the account fails")
+        sleep(8)
+        retry.tap()
+        let station = pin(app, "Bellecour / St Exupéry")
+        XCTAssertTrue(station.waitForExistence(timeout: 5))
+        station.tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 5))
+        labelled(app, "Voir les vélos").tap()
+        let bikes = app.buttons["Actualiser les vélos"]
+        XCTAssertTrue(bikes.waitForExistence(timeout: 5))
+        sleep(13)
+        XCTAssertTrue(bikes.exists, "the bikes stay open")
+        app.navigationBars.buttons["Fermer"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Explorer les stations"].waitForExistence(timeout: 5), "Accueil comes back once they are closed")
+    }
+
+    func testABookingUsedElsewhereIsGoneOnReturnWhileTheAccountFails() {
+        let app = launch("bookingUsed")
+        XCTAssertTrue(app.buttons["Déverrouiller"].waitForExistence(timeout: 30))
+        XCUIDevice.shared.press(.home)
+        sleep(16)
+        app.activate()
+        XCTAssertTrue(app.buttons["Déverrouiller"].waitForNonExistence(timeout: 10), "the bookings are read although the account fails")
+    }
+
+    func testRetryingARefutedUnlockNeverBooks() {
+        let app = launch("unlockRefuted")
+        let unlock = labelled(app, "Déverrouiller")
+        XCTAssertTrue(unlock.waitForExistence(timeout: 30))
+        unlock.tap()
+        XCTAssertTrue(labelled(app, "Confirmer").waitForExistence(timeout: 5))
+        labelled(app, "Confirmer").tap()
+        XCTAssertTrue(visible(app, "Vérifiez le déverrouillage"), "the answer is lost")
+        tap(app, "Fermer")
+        XCTAssertTrue(app.buttons["Vérifier"].waitForNonExistence(timeout: 5))
+        sleep(2)
+        labelled(app, "Réserver").tap()
+        XCTAssertTrue(visible(app, "Vérifiez le déverrouillage"), "the unlock comes first")
+        app.buttons["Vérifier"].tap()
+        XCTAssertTrue(visible(app, "Le déverrouillage n’a pas abouti"), "the refusal is about the unlock")
+        shot("unlock-refuted")
+        labelled(app, "Réessayer").tap()
+        XCTAssertTrue(visible(app, "Vérifiez le déverrouillage"), "the unlock is sent again")
+        XCTAssertFalse(visible(app, NSPredicate(format: "label CONTAINS %@", "vous est réservé pendant"), timeout: 2), "no booking is sent")
+    }
+
+    func testNoFavouriteBeforeTheAccountIsRead() {
+        let app = launch("accountSlow")
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 30), "the station opens before the account is read")
+        XCTAssertFalse(app.buttons["Ajouter aux favoris"].exists || app.buttons["Retirer des favoris"].exists, "no star while the favourites are unknown")
+        XCTAssertTrue(app.buttons["Retirer des favoris"].waitForExistence(timeout: 20), "the star comes with the account")
+    }
+
+    func testTheBikesStayOpenWhenTheStationIsReadAgainAndHasNoneLeft() {
+        let app = launch("stationEmptied")
+        let bikes = app.buttons["Actualiser les vélos"]
+        XCTAssertTrue(bikes.waitForExistence(timeout: 30))
+        sleep(2)
+        XCUIDevice.shared.press(.home)
+        sleep(62)
+        app.activate()
+        sleep(4)
+        XCTAssertTrue(bikes.exists, "the sheet opened from the station stays open")
+        shot("bikes-after-return")
+        app.navigationBars.buttons["Fermer"].firstMatch.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "0 mécaniques")).firstMatch.waitForExistence(timeout: 5), "the station was read again")
+    }
+
+    func testTheStationsAreReadOnReturnWhenTheFirstReadFailed() {
+        let app = launch("stationsLate")
+        XCTAssertTrue(visible(app, "Les stations sont momentanément indisponibles.", timeout: 30))
+        XCUIDevice.shared.press(.home)
+        sleep(12)
+        app.activate()
+        XCTAssertTrue(pin(app, "Bellecour / St Exupéry").waitForExistence(timeout: 10), "the pins come back without Réessayer")
+    }
+
+    func testALateLocationLeavesTheCountdownOpen() {
+        let app = launch("locationSlow")
+        let station = pin(app, "Bellecour / St Exupéry")
+        XCTAssertTrue(station.waitForExistence(timeout: 30))
+        sleep(1)
+        app.buttons["Stations autour de moi"].tap()
+        station.tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 5))
+        labelled(app, "Voir les vélos").tap()
+        let bike = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "20449")).firstMatch
+        XCTAssertTrue(bike.waitForExistence(timeout: 5))
+        bike.tap()
+        XCTAssertTrue(labelled(app, "Déverrouiller").waitForExistence(timeout: 5))
+        labelled(app, "Déverrouiller").tap()
+        XCTAssertTrue(labelled(app, "Confirmer").waitForExistence(timeout: 5))
+        labelled(app, "Confirmer").tap()
+        let taken = labelled(app, "J’ai mon vélo")
+        XCTAssertTrue(taken.waitForExistence(timeout: 5))
+        sleep(14)
+        shot("countdown-after-location")
+        XCTAssertTrue(taken.exists, "the countdown of the released bike stays open")
+        taken.tap()
+        XCTAssertTrue(visible(app, "Bellecour / St Exupéry"), "the station of the bike is still open")
+    }
+
+    func testLocatingDuringASearchOpensTheNearestStation() {
+        let app = launch("locationSlow")
+        let field = app.textFields["Rechercher une station"]
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        field.tap()
+        field.typeText("bellecour\n")
+        sleep(1)
+        app.buttons["Stations autour de moi"].tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 18), "the nearest station opens")
+        XCTAssertTrue(visible(app, "Terreaux / Hôtel de Ville"))
+        shot("locate-during-search")
+    }
+
+    func testALateLocationLeavesANewSearch() {
+        let app = launch("locationSlow")
+        let field = app.textFields["Rechercher une station"]
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        XCTAssertTrue(pin(app, "Bellecour / St Exupéry").waitForExistence(timeout: 10))
+        app.buttons["Stations autour de moi"].tap()
+        field.tap()
+        field.typeText("perrache")
+        sleep(14)
+        XCTAssertEqual(field.value as? String, "perrache", "the search typed since is kept")
+        XCTAssertFalse(labelled(app, "Voir les vélos").exists, "no other station opens")
+    }
+
+    func testAFavouriteRefusedByAnExpiredSessionLeavesTheLoginScreenAlone() {
+        let app = launch("favoriteExpired")
+        let station = pin(app, "Bellecour / St Exupéry")
+        XCTAssertTrue(station.waitForExistence(timeout: 30))
+        station.tap()
+        let star = app.buttons["Retirer des favoris"]
+        XCTAssertTrue(star.waitForExistence(timeout: 5))
+        star.tap()
+        app.buttons["Fermer"].firstMatch.tap()
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Votre session a expiré"), timeout: 12))
+        sleep(1)
+        shot("favourite-expired")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "Touchez son étoile")).firstMatch.exists, "no star is named where there is none")
+        XCTAssertEqual(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Votre session a expiré")).count, 1)
+    }
+
+    func testARideAlreadyOverIsNotSaidToHaveStarted() {
+        let app = launch("unlockEnded")
+        let check = app.buttons["Vérifier"]
+        XCTAssertTrue(check.waitForExistence(timeout: 30))
+        check.tap()
+        XCTAssertTrue(visible(app, "Votre trajet avec le vélo 20449 est terminé."), "the ride is over")
+        shot("unlock-ended")
+    }
+
+    func testAnUnlockAnsweredAfterAMinuteSaysTheDelayIsOver() {
+        let app = launch("unlockLate")
+        XCTAssertTrue(visible(app, "Le délai est dépassé", timeout: 100), "the sixty seconds were spent waiting")
+        shot("unlock-late")
+        XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "a commencé")).firstMatch.exists)
+    }
+
+    func testAPinOpensItsStationDuringASearch() {
+        let app = launch("stations")
+        let field = app.textFields["Rechercher une station"]
+        XCTAssertTrue(field.waitForExistence(timeout: 30))
+        field.tap()
+        field.typeText("part dieu\n")
+        let perrache = pin(app, "Perrache")
+        XCTAssertTrue(perrache.waitForExistence(timeout: 5))
+        sleep(1)
+        perrache.tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 5), "a pin still opens its station")
+        XCTAssertTrue(visible(app, "Perrache"), "the station of the pin opens")
+        shot("pin-during-search")
+    }
+
+    func testABookedBikeRefusedAtTheDockLeadsToTheOtherBikesOfItsStation() {
+        let app = launch("unlockRefused")
+        let other = labelled(app, "Choisir un autre vélo")
+        XCTAssertTrue(other.waitForExistence(timeout: 30), "the refusal proposes another bike")
+        other.tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 10), "the station of the booking opens")
+        XCTAssertTrue(visible(app, "Bellecour / St Exupéry"))
+        shot("other-bike-from-booking")
+    }
+
+    func testTheStationOfARefusedBikeOpensOnceTheStationsAreRead() {
+        let app = launch("stationsLate")
+        let unlock = app.buttons["Déverrouiller"]
+        XCTAssertTrue(unlock.waitForExistence(timeout: 30))
+        unlock.tap()
+        XCTAssertTrue(labelled(app, "Confirmer").waitForExistence(timeout: 5))
+        labelled(app, "Confirmer").tap()
+        let other = labelled(app, "Choisir un autre vélo")
+        XCTAssertTrue(other.waitForExistence(timeout: 5))
+        other.tap()
+        sleep(10)
+        app.buttons["Réessayer"].tap()
+        XCTAssertTrue(labelled(app, "Voir les vélos").waitForExistence(timeout: 10), "the station of the booking opens")
+        XCTAssertTrue(visible(app, "Bellecour / St Exupéry"))
+    }
+
+    func testABannerSaysItsTitleOnce() {
+        let app = launch("ongoingBanner")
+        let banner = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Trajet en cours depuis")).firstMatch
+        XCTAssertTrue(banner.waitForExistence(timeout: 30))
+        XCTAssertEqual(banner.label.components(separatedBy: "Trajet en cours").count, 2, banner.label)
+    }
+
+    func testTheCountdownStartsWhenTheUnlockIsSent() {
+        let app = launch("unlockConfirm", slow: true)
+        let confirm = labelled(app, "Confirmer")
+        XCTAssertTrue(confirm.waitForExistence(timeout: 30))
+        confirm.tap()
+        let left = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", "Il reste ")).firstMatch
+        XCTAssertTrue(left.waitForExistence(timeout: 20))
+        let seconds = Int(left.label.filter(\.isNumber)) ?? 60
+        XCTAssertLessThanOrEqual(seconds, 52, "the 8 seconds spent waiting for the answer are gone")
+    }
+
+    func testTheStationsStayOpenWithoutFavouriteNorBookingWhenTheAccountFails() {
+        let app = launch("accountFailureStations")
+        let bikes = app.buttons.matching(NSPredicate(format: "label ==[c] %@", "Voir les vélos")).firstMatch
+        XCTAssertTrue(bikes.waitForExistence(timeout: 30), "a station still opens")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "Les stations restent disponibles."), timeout: 5), "the failure says what still works")
+        XCTAssertTrue(app.buttons["Réessayer"].exists)
+        XCTAssertFalse(app.buttons["Ajouter aux favoris"].exists || app.buttons["Retirer des favoris"].exists, "no favourite without the account")
+        bikes.tap()
+        let bike = app.buttons.matching(NSPredicate(format: "label CONTAINS %@", "20449")).firstMatch
+        XCTAssertTrue(bike.waitForExistence(timeout: 10), "the bikes are listed")
+        bike.tap()
+        XCTAssertTrue(visible(app, "Vélo 20449"), "the bike page opens")
+        XCTAssertFalse(app.buttons["Réserver"].exists || app.buttons["Déverrouiller"].exists, "no booking nor unlock without the account")
+    }
+
+    func testATripLeadsToTheFreePlacesFromAnyPage() {
+        let app = launch("ongoingTrips")
+        let find = app.buttons["Trouver une place"]
+        XCTAssertTrue(find.waitForExistence(timeout: 30), "the trip banner shows on Trajets")
+        find.tap()
+        XCTAssertTrue(app.textFields["Rechercher une station"].waitForExistence(timeout: 10), "Stations opens")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".+, [0-9]+\u{a0}places? libres?")).firstMatch.waitForExistence(timeout: 10), "the pins count free places")
+        shot("find-a-place")
+    }
+
+    func testARefusedBikeLeadsBackToTheListAndAnUncertainOneOnlyOffersToCheck() {
+        let app = launch("bookRefused")
+        let other = app.buttons["Choisir un autre vélo"]
+        XCTAssertTrue(other.waitForExistence(timeout: 30), "the refusal proposes another bike")
+        XCTAssertTrue(app.buttons["Réessayer"].exists)
+        other.tap()
+        XCTAssertTrue(other.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Actualiser les vélos"].waitForExistence(timeout: 10), "the station's bikes are shown again")
+        shot("other-bike")
+
+        let uncertain = launch("bookUncertain")
+        XCTAssertTrue(uncertain.buttons["Vérifier"].waitForExistence(timeout: 30))
+        for label in ["Confirmer", "Réessayer", "Choisir un autre vélo"] {
+            XCTAssertFalse(uncertain.buttons[label].exists, "an uncertain booking never offers \(label)")
+        }
     }
 
     private func tap(_ app: XCUIApplication, _ label: String, scroll: Bool = false) {
@@ -185,7 +589,7 @@ final class NavigationUITests: XCTestCase {
         tap(app, "Écrire au service client", scroll: true)
         XCTAssertTrue(restart.waitForExistence(timeout: 10), "support asked from the disputed trip shows the uncertain message")
         tap(app, "Fermer")
-        tap(app, "Se déconnecter", scroll: true)
+        tap(app, "Se déconnecter")
         let title = header(app, "Se déconnecter\u{a0}?")
         XCTAssertTrue(title.waitForExistence(timeout: 5))
         sleep(1)
@@ -197,7 +601,7 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(email.waitForExistence(timeout: 10), "the logout opens the login screen")
         email.tap()
         email.typeText("person@example.com")
-        let code = app.secureTextFields["Code secret à 6 chiffres"]
+        let code = app.secureTextFields["Code secret"]
         code.tap()
         code.typeText("123456")
         tap(app, "Se connecter")

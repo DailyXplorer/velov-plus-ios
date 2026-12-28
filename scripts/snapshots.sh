@@ -26,24 +26,34 @@ shot() {
 
 shot overview 01-overview 7
 shot overviewMap 01b-overview-map 8
+shot noSubscription 01c-no-subscription 7
 shot trips 02-trips
+shot tripsUnknown 02b-trips-unknown
 shot tripSheet 03-trip-sheet 6
 shot stations 04a-stations 8
 shot stationSheet 04-stations-sheet 9
 shot stationSheetLong 04b-stations-sheet-long 9
 shot bikeList 05-bike-list 9
+shot bikeAvoidList 05b-bike-list-avoid 9
 shot bikeSheet 06-bike-sheet 10
+shot bikeAvoid 06b-bike-avoid 10
 shot points 07-points
 shot account 08-account
 shot accountEnd 08b-account-end 7
 shot bookingBanner 09-booking-banner 6
+shot bookingStations 09b-booking-stations 9
+shot bookingExpired 09c-booking-expired 6
 shot liveActivityLock 10-live-activity-lock 5
 shot liveActivityIsland 11-live-activity-island 5
 shot tripActivityLock 10b-trip-activity-lock 5
 shot tripActivityIsland 11b-trip-activity-island 5
 shot bookConfirm 12a-book-confirm 12
+shot bookRefused 12b-book-refused 12
+shot bookUncertain 12c-book-uncertain 12
 shot unlockConfirm 12-unlock-confirm 7
 shot unlockUncertain 13-unlock-uncertain 9
+shot unlockReleased 13b-unlock-released 7
+shot unlockRefused 13c-unlock-refused 7
 shot rateCard 14-rate-card 6
 shot accountEdit 15-account-edit 6
 shot tripEnded 17-trip-ended 6
@@ -60,6 +70,7 @@ shot statsRecords 16d-stats-records 9
 shot statsBike 16f-stats-bike-sheet 12
 shot statsEnd 16e-stats-end 9
 shot ongoingBanner 19-ongoing-banner 7
+shot ongoingTrips 19c-ongoing-trips 7
 shot bikePage 20-bike-page 9
 shot profilePage 21-profile-page 7
 shot contactPage 22-contact-page 7
@@ -78,10 +89,16 @@ shot renewalToggle 32-renewal-toggle 7
 shot renewalDialog 33-renewal-dialog 8
 shot contactUncertain 34-contact-uncertain 9
 shot stationsSearch 35-stations-search 8
+shot stationsStands 35b-stations-stands 9
+shot stationsElectrical 35c-stations-electrical 9
+shot stationsUnknown 35d-stations-unknown 8
 shot stationsEmptyFilter 36-stations-empty-filter 8
 shot locationError 37-location-error 8
 shot locationTimeout 37b-location-timeout 8
-shot pageFailure 38-page-failure 6
+shot pageFailure 38-page-failure 10
+shot tripsFailure 38b-trips-failure 6
+shot accountFailureStations 38c-account-failure-stations 10
+shot accountFailureBike 38d-account-failure-bike 11
 shot bikeListFailure 39-bike-list-failure 9
 shot bikeOwnBooking 40-bike-own-booking 10
 shot bigBalance 41-overview-big-balance 7

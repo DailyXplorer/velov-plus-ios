@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import VelovCore
 
@@ -41,7 +42,7 @@ enum SampleData {
     ]
 
     static let dashboard = Dashboard(
-        profile: Profile(firstName: "camille", lastName: "martin", email: "camille@example.com", locked: false, complete: true,
+        profile: Profile(firstName: "jeanne", lastName: "doe", email: "contact@example.com", locked: false, complete: true,
                          phoneNumber: "+33600000000", address: "1 place de l’Exemple", addressComplement: nil, zipCode: "69002", city: "Lyon", country: "FR", favorites: [2002, 3001, 3003]),
         rewards: Rewards(balance: 85, total: 1240, autoSpend: true, movements: [
             RewardMovement(id: "m1", date: ago(1.2), label: "Vélo évalué", amount: 5),
@@ -62,6 +63,18 @@ enum SampleData {
         ],
         trips: trips, ongoing: [], bookings: 0, updatedAt: now, warnings: [])
 
+    static func ride(startedAt: Date) -> Trip {
+        Trip(id: "ride", startedAt: startedAt, endedAt: nil, startStation: byNumber[2002]!.name, endStation: nil,
+             startStationNumber: 2002, endStationNumber: nil, startStand: 2, endStand: nil, distance: nil, bikeNumber: 20449, bikeType: .electrical,
+             duration: nil, price: nil, fullPrice: nil, discount: 0, pointsEarned: 0, pointsSpent: 0, litigious: false, isRated: nil,
+             token: nil, origin: 4)
+    }
+
+    static func slowLocation() async throws -> CLLocation {
+        try await Task.sleep(for: .seconds(12))
+        return CLLocation(latitude: 45.7672, longitude: 4.8336)
+    }
+
     static func booking(bike: Int = 20449, minutesLeft: Double = 12.6) -> Booking {
         let station = byNumber[2002]!
         return Booking(id: "bk-sample", stationNumber: station.number, stationName: station.name, standNumber: 2, bikeNumber: bike,
@@ -80,6 +93,8 @@ enum SampleData {
 }
 
 extension SampleData {
+    static var hurried: Date { now.addingTimeInterval(Date().timeIntervalSince(now) * 60 - 86_400) }
+
     static let guestSuite = "velov-sample-guest"
     static let forgottenKey = "sample.session.forgotten"
 
@@ -121,12 +136,13 @@ struct SampleService: VelovService {
     let screen: SnapshotScreen?
     var slow = false
 
-    private var booking: Booking? { screen?.withBooking == true || screen == .expiredSession || screen == .bookingWithoutAccount ? SampleData.booking() : nil }
+    private var booking: Booking? { screen?.withBooking == true || screen == .expiredSession || screen == .bookingWithoutAccount ? SampleData.booking(minutesLeft: screen == .bookingExpired ? 0 : 12.6) : nil }
     private var riding: Bool { screen?.riding == true || screen == .ongoingLong }
     func account() {
         precondition(screen?.asGuest != true, "An account request started while browsing without an account")
         precondition(!SampleData.sessionForgotten, "An account request started after the session was forgotten")
     }
+    private var sinceLaunch: TimeInterval { Date().timeIntervalSince(SampleData.now) }
     private func pause() async { if slow { try? await Task.sleep(for: .seconds(8)) } }
     private func lost(_ message: String) -> Outcome {
         var lost = Outcome.refusal("network", message)
@@ -145,30 +161,43 @@ struct SampleService: VelovService {
     func logout() async -> Bool { true }
     func dashboard() async throws -> Dashboard {
         account()
+        if screen == .accountReturns {
+            if sinceLaunch < 8 { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
+            try? await Task.sleep(for: .seconds(12))
+        }
+        if screen == .accountSlow { try? await Task.sleep(for: .seconds(12)) }
         if screen == .expiredSession { throw VelovError(.expired, Messages.sessionExpired) }
-        if screen == .pageFailure || screen == .bookingWithoutAccount { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
+        if screen?.failsAccount == true { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
         var data = SampleData.dashboard
         if screen == .stationsEmptyFilter { data.profile.favorites = [] }
+        if screen == .tripsUnknown {
+            data.trips?[0].endStation = nil
+            data.trips?[1].startStation = nil
+            data.trips?[1].endStation = nil
+        }
+        if screen == .noSubscription { data.subscription = .none }
         if screen == .bigBalance { data.rewards.balance = 128_450; data.rewards.total = 254_300 }
         guard riding else { return data }
-        let start = SampleData.ago(screen == .ongoingLong ? 83 / 60 : 23 / 60)
-        data.ongoing = [Trip(id: "ride", startedAt: start, endedAt: nil, startStation: SampleData.byNumber[2002]!.name, endStation: nil,
-                             startStationNumber: 2002, endStationNumber: nil, startStand: 2, endStand: nil, distance: nil, bikeNumber: 20449, bikeType: .electrical,
-                             duration: nil, price: nil, fullPrice: nil, discount: 0, pointsEarned: 0, pointsSpent: 0, litigious: false, isRated: nil,
-                             token: nil, origin: 4)]
+        data.ongoing = [SampleData.ride(startedAt: SampleData.ago(screen == .ongoingLong ? 83 / 60 : 23 / 60))]
         return data
     }
     func stations() async throws -> StationData {
-        if screen == .stationsFailure { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
-        return StationData(stations: SampleData.stations, updatedAt: SampleData.now)
+        if screen == .stationsFailure || screen == .stationsLate && sinceLaunch < 10 { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
+        var stations = SampleData.stations
+        if screen == .stationEmptied, sinceLaunch > 30 {
+            stations[0].mechanical = 0
+            stations[0].electrical = 0
+        }
+        return StationData(stations: stations, updatedAt: SampleData.now)
     }
     func stationBikes(_ station: Int) async throws -> [Bike] {
         if screen == .bikeListFailure { throw NetworkFailure(code: URLError.notConnectedToInternet.rawValue, elapsed: 0.4) }
-        return SampleData.bikes
+        return screen == .bikeAvoidList ? SampleData.bikes.suffix(4) : SampleData.bikes
     }
     func bike(_ number: Int) async throws -> Bike? { SampleData.bikes.first { $0.number == number } ?? SampleData.bikes[0] }
     func bookings() async throws -> [Booking] {
         account()
+        if screen == .bookingUsed { return sinceLaunch < 15 ? [SampleData.booking(minutesLeft: 0.75)] : [] }
         return booking.map { [$0] } ?? []
     }
     func forgetStats() async {}
@@ -180,20 +209,31 @@ struct SampleService: VelovService {
     func book(stationNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, booking: Booking?) {
         account()
         await pause()
+        if screen == .bookUncertain { return (lost(Messages.bookingNoAnswer), nil) }
+        if screen == .bookRefused { return (bookingOutcome(httpStatus: 409, code: "booking.exception.bike.already.reserved", detail: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200), SampleData.booking(bike: bikeNumber, minutesLeft: 15))
     }
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
-        if screen == .unlockUncertain { return (lost(Messages.unlockNoAnswer), nil) }
+        await pause()
+        if screen == .unlockLate { try? await Task.sleep(for: .seconds(61)) }
+        if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked || screen == .unlockEnded || screen == .unlockRefuted { return (lost(Messages.unlockNoAnswer), nil) }
+        if screen == .unlockRefused || screen == .stationsLate { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200, transactionState: "OK"), [])
     }
     func watchUnlock(bikeNumber: Int) async throws -> Trip? {
         account()
-        return nil
+        try? await Task.sleep(for: .seconds(2))
+        return SampleData.ride(startedAt: Date())
     }
     func tripCheck() async throws -> TripCheck {
         account()
-        return TripCheck(ongoing: [], latest: nil)
+        if screen == .unlockEnded {
+            var ended = SampleData.ride(startedAt: Date().addingTimeInterval(-60))
+            ended.endedAt = Date()
+            return TripCheck(ongoing: [], latest: ended)
+        }
+        return TripCheck(ongoing: screen == .unlockChecked ? [SampleData.ride(startedAt: Date())] : [], latest: nil)
     }
     func rate(tripId: String, bikeNumber: Int, vote: RateVote) async throws -> Outcome {
         account()
@@ -205,6 +245,15 @@ struct SampleService: VelovService {
     }
     func setFavorite(station: Int, on: Bool) async throws -> Outcome {
         account()
+        if screen == .favoriteSlow { try? await Task.sleep(for: .seconds(8)) }
+        if screen == .favoriteExpired {
+            try? await Task.sleep(for: .seconds(6))
+            return accountOutcome(httpStatus: 401, readable: true, code: nil, detail: nil, failed: "", unsure: Messages.changeNoAnswer)
+        }
+        if screen == .favoriteUncertain {
+            try? await Task.sleep(for: .seconds(10))
+            return lost(Messages.changeNoAnswer)
+        }
         return Outcome(ok: true, httpStatus: 204)
     }
     func receipt(subscriptionId: String, periodId: String) async throws -> (outcome: Outcome, filename: String?, pdf: Data?) {

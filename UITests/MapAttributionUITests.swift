@@ -14,7 +14,7 @@ final class MapAttributionUITests: XCTestCase {
     }
 
     private func pins(_ app: XCUIApplication) -> [XCUIElement] {
-        app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".+, [0-9]+ vélos?")).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
+        app.buttons.matching(NSPredicate(format: "label MATCHES %@", ".+, [0-9]+\u{a0}vélos?")).allElementsBoundByIndex.filter { $0.exists && $0.isHittable }
     }
 
     private func assertAttributionClear(_ screen: String, name: String, keeps pin: String? = nil) {
@@ -33,9 +33,9 @@ final class MapAttributionUITests: XCTestCase {
         shot(name)
     }
 
-    func testSignedInStationsWithoutCard() { assertAttributionClear("stations", name: "signed-stations", keeps: "Perrache, 7 vélos") }
+    func testSignedInStationsWithoutCard() { assertAttributionClear("stations", name: "signed-stations", keeps: "Perrache, 7\u{a0}vélos") }
     func testSignedInStationsWithCard() { assertAttributionClear("stationSheet", name: "signed-station-card") }
-    func testGuestStationsWithoutCard() { assertAttributionClear("guestStations", name: "guest-stations", keeps: "Perrache, 7 vélos") }
+    func testGuestStationsWithoutCard() { assertAttributionClear("guestStations", name: "guest-stations", keeps: "Perrache, 7\u{a0}vélos") }
     func testGuestStationsWithCard() { assertAttributionClear("guestStationSheet", name: "guest-station-card") }
 
     func testPushedPagesKeepTheirTopEdge() {

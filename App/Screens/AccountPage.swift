@@ -3,7 +3,6 @@ import VelovCore
 
 struct AccountPage: View {
     let data: Dashboard
-    let onLogout: () -> Void
     @Environment(\.openURL) private var openURL
 
     var body: some View {
@@ -16,7 +15,6 @@ struct AccountPage: View {
             AccountSection(title: "Journal technique") {
                 JournalLink().padding(.top, Space.titleToContent)
             }
-            LogoutButton(action: onLogout).padding(.top, Space.section - Space.cards)
         }
     }
 
@@ -95,16 +93,6 @@ private struct ManageLink: View {
     }
 }
 
-private struct LogoutButton: View {
-    let action: () -> Void
-    var body: some View {
-        PillButton(variant: .destructive, large: true, fullWidth: true, action: action) {
-            ButtonIcon(.signOut)
-            Text("Se déconnecter")
-        }
-    }
-}
-
 struct AccountSkeleton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: Space.cards) {
@@ -150,7 +138,6 @@ struct AccountSkeleton: View {
                 }
                 .padding(.top, Space.titleToContent)
             }
-            LogoutButton {}.skeleton(Radius.capsule).padding(.top, Space.section - Space.cards)
         }
         .accessibilityLabel("Chargement du compte")
     }

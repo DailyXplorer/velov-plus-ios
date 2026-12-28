@@ -1,7 +1,7 @@
 import Foundation
 
 private let currentSubscriptions = "subscriptions?periods=CURRENT&typeList=ST&typeList=LT&isLocked=false"
-private let noSubscription = Outcome.refusal("local.no.subscription", "Aucun abonnement valide : achetez un ticket ou un abonnement dans l’app Vélo’v.")
+private let noSubscription = Outcome.refusal("local.no.subscription", "Vous n’avez pas d’abonnement valide. Achetez un ticket ou un abonnement dans l’app Vélo’v.")
 
 extension VelovAPI {
     public func writer(_ identity: Identity) async throws -> WriteAuth {
@@ -96,7 +96,7 @@ extension VelovAPI {
     }
 
     public func updateProfile(_ identity: Identity, _ body: ProfileBody) async throws -> Outcome {
-        if body.problem() != nil { return .refusal("local.profile.invalid", "Coordonnées invalides.") }
+        if body.problem() != nil { return .refusal("local.profile.invalid", "Ces coordonnées ne sont pas valides.") }
         return try await Writes.setProfile(try await writer(identity), body, http: try await http(identity))
     }
 
@@ -167,7 +167,7 @@ extension VelovAPI {
             return PromoResult(outcome: .refusal("local.promo.price.changed", "L’offre a changé. Actualisez avant de confirmer."), promoCode: nil)
         }
         if balance < cost {
-            return PromoResult(outcome: .refusal("local.promo.balance", "Votre solde de points est insuffisant."), promoCode: nil)
+            return PromoResult(outcome: .refusal("local.promo.balance", "Votre solde de points ne suffit pas."), promoCode: nil)
         }
         return try await Writes.promoCode(auth, http: try await http(identity))
     }

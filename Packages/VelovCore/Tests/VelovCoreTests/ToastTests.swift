@@ -4,7 +4,7 @@ import XCTest
 final class ToastTests: XCTestCase {
     func testANewToastReplacesTheShownOne() {
         var slot = ToastSlot()
-        let first = slot.show("Position introuvable pour le moment.")
+        let first = slot.show("Votre position est introuvable pour le moment.")
         let second = slot.show("Les vélos de cette station sont momentanément indisponibles.")
         XCTAssertNotEqual(first.id, second.id)
         XCTAssertEqual(slot.current, second)
@@ -24,5 +24,17 @@ final class ToastTests: XCTestCase {
         var slot = ToastSlot()
         slot.show(LocationFailure.denied.message, action: LocationFailure.denied.action)
         XCTAssertEqual(slot.current?.action, .openSettings)
+    }
+
+    func testAConfirmationHasItsOwnToneAndANoticeKeepsTheDefaultOne() {
+        var slot = ToastSlot()
+        XCTAssertEqual(slot.show("Réessayez dans un instant.").tone, .notice)
+        let done = slot.show(favoriteSaved("Bellecour", on: true), tone: .done)
+        XCTAssertEqual(slot.current, done)
+        XCTAssertEqual(done.tone, .done)
+        XCTAssertEqual(done.message, "La station Bellecour a été ajoutée à vos favoris.")
+        XCTAssertEqual(favoriteSaved("Bellecour", on: false), "La station Bellecour a été retirée de vos favoris.")
+        XCTAssertEqual(favoriteUnsure("Bellecour", on: true), "Vélo’v ne répond pas. La station Bellecour a peut-être été ajoutée à vos favoris. Touchez son étoile pour vérifier.")
+        XCTAssertEqual(favoriteUnsure("Bellecour", on: false), "Vélo’v ne répond pas. La station Bellecour a peut-être été retirée de vos favoris. Touchez son étoile pour vérifier.")
     }
 }

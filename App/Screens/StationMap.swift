@@ -5,6 +5,7 @@ import VelovCore
 struct StationMapView: View {
     let stations: [Station]
     var selected: String?
+    var metric = PinMetric.bikes
     @Binding var camera: MapCameraPosition
     var interactive = true
     var showsUser = false
@@ -33,7 +34,7 @@ struct StationMapView: View {
         let _ = { pins.onSelect = onSelect }()
         MapReader { proxy in
             Map(position: $camera, interactionModes: interactive ? [.pan, .zoom] : []) {
-                StationPins(stations: pinned, interactive: interactive, states: pins)
+                StationPins(stations: pinned, metric: metric, interactive: interactive, states: pins)
                 if showsUser {
                     UserAnnotation { UserDot() }
                 }
@@ -100,13 +101,14 @@ private final class PinStates {
 /// quand seul le reste de la page a changé.
 private struct StationPins: MapContent {
     let stations: [Station]
+    let metric: PinMetric
     let interactive: Bool
     let states: PinStates
 
     var body: some MapContent {
         ForEach(stations) { station in
             Annotation(station.name, coordinate: CLLocationCoordinate2D(latitude: station.lat, longitude: station.lon), anchor: .center) {
-                StationMarker(station: station, pin: states[station.id], onSelect: interactive ? { states.onSelect($0) } : nil)
+                StationMarker(station: station, metric: metric, pin: states[station.id], onSelect: interactive ? { states.onSelect($0) } : nil)
             }
             .annotationTitles(.hidden)
         }
@@ -115,24 +117,23 @@ private struct StationPins: MapContent {
 
 private struct StationMarker: View {
     let station: Station
+    let metric: PinMetric
     let pin: PinStates.Pin
     /// `nil` sur une carte figée : l’épingle se lit mais n’est pas un bouton.
     let onSelect: ((String) -> Void)?
 
-    private var label: String { "\(station.name), \(station.bikes) vélo\(station.bikes > 1 ? "s" : "")" }
-
     var body: some View {
         let hidden = pin.covered && !pin.selected
         if let onSelect {
-            Button { onSelect(station.id) } label: { StationPin(total: station.bikes, selected: pin.selected) }
+            Button { onSelect(station.id) } label: { StationPin(total: metric.count(station), metric: metric, selected: pin.selected) }
                 .buttonStyle(.plain)
-                .accessibilityLabel(label)
+                .accessibilityLabel(metric.label(station))
                 .accessibilityAddTraits(pin.selected ? .isSelected : [])
                 .modifier(Uncovered(hidden: hidden))
         } else {
-            StationPin(total: station.bikes, selected: pin.selected)
+            StationPin(total: metric.count(station), metric: metric, selected: pin.selected)
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(label)
+                .accessibilityLabel(metric.label(station))
                 .modifier(Uncovered(hidden: hidden))
         }
     }
@@ -159,18 +160,31 @@ private enum MapAttribution {
 struct StationPin: View {
     static let size: CGFloat = 28
     let total: Int
+    var metric = PinMetric.bikes
     let selected: Bool
+
+    private var empty: Bool { total == 0 && !selected }
+
     var body: some View {
         let size: CGFloat = selected ? 38 : Self.size
+        let shape = RoundedRectangle(cornerRadius: metric == .stands ? size * 2 / 7 : size / 2, style: metric == .stands ? .continuous : .circular)
         Text(verbatim: "\(total)")
             .typo(.label(selected ? .small : .micro))
-            .foregroundStyle(total == 0 && !selected ? Palette.inkSoft : Palette.white)
+            .foregroundStyle(empty ? Palette.inkSoft : Palette.white)
             .frame(width: size, height: size)
-            .background(Circle().fill(total == 0 && !selected ? Palette.white : Palette.red))
-            .overlay(Circle().strokeBorder(Palette.white, lineWidth: 2))
+            .background(shape.fill(empty ? Palette.white : selected ? Palette.ink : Palette.red))
+            .overlay(shape.strokeBorder(empty ? Palette.inkSoft : Palette.white, lineWidth: 2))
+            .overlay(alignment: .topTrailing) { if metric == .electrical { bolt } }
             .frame(width: 44, height: 44)
             .contentShape(Circle())
             .animation(Motion.standard, value: selected)
+    }
+
+    private var bolt: some View {
+        Icon(.lightning, .bold, size: 10).foregroundStyle(Palette.red)
+            .frame(width: 16, height: 16)
+            .ringed(Circle())
+            .offset(x: 5, y: -5)
     }
 }
 

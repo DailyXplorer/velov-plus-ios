@@ -10,8 +10,7 @@ enum Palette {
     static let secondaryRing = Color(hex: 0x1c1717, opacity: 0.3)
     static let disabledInk = secondaryRing
     static let mist = Color(hex: 0xf5f2f2)
-    static let segment = Color(hex: 0xe9e4e4)
-    static let segmentSelected = Color(hex: 0xd6cfcf)
+    static let inkFaint = Color(hex: 0x1c1717, opacity: 0.2)
     static let white = Color.white
     static let formError = Color(hex: 0xb62938)
     static let radius: CGFloat = 16

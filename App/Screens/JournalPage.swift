@@ -25,7 +25,7 @@ struct JournalPage: View {
     var body: some View {
         PushedPage("Journal technique") {
             if entries.isEmpty {
-                StateView("Aucune requête enregistrée.")
+                StateView("Aucune requête n’est enregistrée pour le moment.")
             } else {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     ForEach(entries.indices, id: \.self) { JournalRow(entry: entries[$0]) }

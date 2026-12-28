@@ -10,6 +10,7 @@ final class LocateUITests: XCTestCase {
             button.tap()
             return true
         }
+        app.resetAuthorizationStatus(for: .location)
         app.launch()
         let locate = app.buttons["Stations autour de moi"]
         XCTAssertTrue(locate.waitForExistence(timeout: 20))
@@ -29,7 +30,7 @@ final class LocateUITests: XCTestCase {
 
     func testRefusingThePromptStopsWithTheDeniedMessage() {
         let (app, _) = locate(answering: "Ne pas autoriser")
-        XCTAssertTrue(app.staticTexts["Localisation refusée. Autorisez-la dans Réglages > Vélo’v+ > Position."].exists)
+        XCTAssertTrue(app.staticTexts["Autorisez la localisation dans Réglages pour trouver les stations autour de vous."].exists)
         XCTAssertFalse(app.descendants(matching: .any)["Votre position"].exists)
     }
 }

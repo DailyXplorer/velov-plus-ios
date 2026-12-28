@@ -22,9 +22,9 @@ final class BikeSheetJumpUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label == %@", "Vélo 20449")).firstMatch.waitForExistence(timeout: 10), "the bike page is pushed")
         let settled = back.frame
         XCTAssertLessThan(settled.minX, app.frame.width / 2, "the first bar button of the bike page is its back button")
-        let landed = frames.compactMap { frame in frame.back.map { (frame.time, $0) } }.filter { abs($0.1.minX - settled.minX) < 2 }
+        let landed = frames.compactMap { frame in frame.back.map { (frame.time, $0) } }.filter { abs($0.1.midX - settled.midX) < 2 }
         XCTAssertFalse(landed.isEmpty, "the back button was seen in place during the capture")
-        let off = landed.filter { abs($0.1.minY - settled.minY) > 1 }
-        XCTAssertTrue(off.isEmpty, "the back button settles at y \(settled.minY) but sat at \(off.map { String(format: "%.0f ms: y %.1f", $0.0 * 1000, $0.1.minY) })")
+        let off = landed.filter { abs($0.1.midY - settled.midY) > 1 }
+        XCTAssertTrue(off.isEmpty, "the back button settles centred at y \(settled.midY) but sat at \(off.map { String(format: "%.0f ms: y %.1f", $0.0 * 1000, $0.1.midY) })")
     }
 }

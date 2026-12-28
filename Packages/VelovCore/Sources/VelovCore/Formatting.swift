@@ -2,11 +2,12 @@ import Foundation
 
 private let french = Locale(identifier: "fr_FR")
 
-// Créé une seule fois : la lecture des stations met en forme plus de 400 noms d’affilée.
+// Créés une seule fois : la lecture des stations met en forme plus de 400 noms d’affilée.
 private let stationNumberPattern = /^\d+\s*[-–\/]\s*/
+private let stationDistrictPattern = /^(?i)lyon\s*\(?\s*0?\d{1,2}\s*\)?\s*[-–]\s*/
 
 public func stationTitle(_ name: String) -> String {
-    let stripped = name.replacing(stationNumberPattern, with: "")
+    let stripped = name.replacing(stationNumberPattern, with: "").replacing(stationDistrictPattern, with: "")
     var characters = Array(stripped.lowercased(with: french))
     let openers: Set<Character> = ["/", "(", "-", "’", "'"]
     for index in characters.indices where characters[index].isLetter {

@@ -14,7 +14,7 @@ public enum LocationFailure: Error, Equatable, Sendable {
         case .servicesOff: "Le service de localisation est désactivé sur ce téléphone."
         case .denied: "Autorisez la localisation dans Réglages pour trouver les stations autour de vous."
         case .timedOut: "La localisation a pris trop de temps. Réessayez."
-        case .unavailable: "Position introuvable pour le moment."
+        case .unavailable: "Votre position est introuvable pour le moment."
         }
     }
 

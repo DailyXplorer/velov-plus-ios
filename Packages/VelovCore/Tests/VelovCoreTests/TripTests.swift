@@ -98,7 +98,7 @@ final class TripTests: XCTestCase {
     func testStationNamesAreCapitalisedAfterSpacesHyphensAndApostrophesWithInnerDAndLKeptLow() {
         for (raw, title) in [
             ("2002 - SAINT-EXUPÉRY", "Saint-Exupéry"), ("GARE D’OULLINS", "Gare d’Oullins"), ("gare d'oullins", "Gare d'Oullins"),
-            ("L’ARBRESLE", "L’Arbresle"), ("PART-DIEU / VILLETTE", "Part-Dieu / Villette"), ("Place Jean-Jaurès (Lyon 7e)", "Place Jean-Jaurès (Lyon 7e)")
+            ("LYON 2 - BELLECOUR", "Bellecour"), ("2010 - LYON 07 – JEAN MACÉ", "Jean Macé"), ("LYON (3) - PART-DIEU", "Part-Dieu"), ("L’ARBRESLE", "L’Arbresle"), ("PART-DIEU / VILLETTE", "Part-Dieu / Villette"), ("Place Jean-Jaurès (Lyon 7e)", "Place Jean-Jaurès (Lyon 7e)")
         ] { XCTAssertEqual(stationTitle(raw), title) }
     }
 
@@ -148,8 +148,8 @@ final class TripTests: XCTestCase {
         XCTAssertEqual(formatDate(date("2026-03-01T23:30:00Z"), .dayMonth), "2 mars")
         XCTAssertEqual(clock(305), "05:05")
         let plain = { (text: String?) in text?.replacingOccurrences(of: "\u{00A0}", with: " ").replacingOccurrences(of: "\u{202F}", with: " ") }
-        XCTAssertEqual(plain(fromNow(date("2026-07-14T05:00:00Z"), now: summer)), "il y a 3 h")
-        XCTAssertEqual(plain(fromNow(date("2026-07-16T09:00:00Z"), now: summer)), "dans 2 j")
+        XCTAssertEqual(plain(fromNow(date("2026-07-14T05:00:00Z"), now: summer)), "il y a 3 heures")
+        XCTAssertEqual(plain(fromNow(date("2026-07-16T09:00:00Z"), now: summer)), "dans 2 jours")
         XCTAssertEqual(plain(capitalize(fromNow(summer.addingTimeInterval(50 * 86_400), now: summer) ?? "")), "Dans 1 mois")
         XCTAssertEqual(plain(fromNow(summer.addingTimeInterval(-731 * 86_400), now: summer)), "il y a 2 ans")
         XCTAssertEqual(fromNow(summer, now: summer.addingTimeInterval(20)), "à l’instant")

@@ -23,7 +23,7 @@ public struct ProfileProblem: Error, Equatable, Sendable {
 }
 
 private func nameError(_ field: ProfileField) -> String {
-    "\(field == .firstName ? "Prénom" : "Nom") invalide : lettres, espaces, apostrophes et traits d’union uniquement, \(Rules.nameMax) caractères au plus."
+    "Ce \(field == .firstName ? "prénom" : "nom") n’est pas valide. Utilisez uniquement des lettres, des espaces, des apostrophes et des traits d’union, avec \(Rules.nameMax)\u{a0}caractères au plus."
 }
 
 public func reviewProfile(_ profile: Profile, _ draft: ProfileDraft) -> Result<ProfileBody, ProfileProblem>? {
@@ -52,10 +52,10 @@ public func reviewProfile(_ profile: Profile, _ draft: ProfileDraft) -> Result<P
     case nil: return .success(body)
     case .firstName?: return .failure(ProfileProblem(nameError(.firstName)))
     case .lastName?: return .failure(ProfileProblem(nameError(.lastName)))
-    case .phoneNumber?: return .failure(ProfileProblem("Numéro de téléphone invalide. Exemple : 06 12 34 56 78."))
-    case .zipCode?: return .failure(ProfileProblem("Code postal invalide."))
+    case .phoneNumber?: return .failure(ProfileProblem("Ce numéro de téléphone n’est pas valide. Exemple : 06 12 34 56 78."))
+    case .zipCode?: return .failure(ProfileProblem("Ce code postal n’est pas valide."))
     case .city?: return .failure(ProfileProblem("Saisissez une ville."))
     case .address?: return .failure(ProfileProblem("L’adresse ne doit pas dépasser \(Rules.addressMax) caractères."))
-    case .country?: return .failure(ProfileProblem("Coordonnées invalides."))
+    case .country?: return .failure(ProfileProblem("Ces coordonnées ne sont pas valides."))
     }
 }

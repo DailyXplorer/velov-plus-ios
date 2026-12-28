@@ -80,7 +80,7 @@ struct InviteFriend: View {
                         PillButton(variant: .secondary, action: { copy(entry.code) }) { ButtonIcon(.copy); Text(copied == entry.code ? "Copié" : "Copier") }
                     }
                 }
-                Note(text: "Enregistré sur ce téléphone.")
+                Note(text: codes.count > 1 ? "Ces codes sont enregistrés sur ce téléphone." : "Ce code est enregistré sur ce téléphone.")
             }
         }
     }
@@ -95,7 +95,7 @@ struct InviteFriend: View {
             } else if let shown {
                 VStack(alignment: .leading, spacing: 0) {
                     if shown.ok {
-                        Text("Code créé. Copiez-le pour l’envoyer à votre ami.").typo(.body(.lead)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        Text("Votre code est prêt. Copiez-le pour l’envoyer à votre ami.").typo(.body(.lead)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     } else {
                         FailureBlock(message: shown.message ?? "Le code n’a pas pu être créé.", uncertain: shown.isUncertain)
                     }
@@ -128,7 +128,7 @@ struct InviteFriend: View {
             codes = try PromoStore.read(model.promoBacking, key: key)
             self.key = key
         } catch {
-            warning = "Impossible de lire les codes enregistrés sur ce téléphone."
+            warning = "Les codes enregistrés sur ce téléphone n’ont pas pu être lus."
         }
     }
 

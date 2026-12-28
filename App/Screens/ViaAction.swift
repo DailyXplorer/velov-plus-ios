@@ -57,7 +57,7 @@ struct ViaSheet: View {
     private func review(_ station: (number: Int, name: String)) -> some View {
         ConfirmScaffold(title: "15 minutes de plus", closeDisabled: blocked, close: { close() }) {
             Text("La station ") + Text(verbatim: "\(station.name) (N°\u{a0}\(station.number))").fontWeight(.semibold)
-                + Text(" est pleine. Demander 15 minutes de plus pour rejoindre une autre station\u{a0}?")
+                + Text(" est pleine. Voulez-vous demander 15 minutes de plus pour rejoindre une autre station\u{a0}?")
         } extra: {
             if let failure {
                 FailureBlock(message: failure.message ?? "Les 15 minutes supplémentaires n’ont pas été accordées.",
@@ -75,7 +75,7 @@ struct ViaSheet: View {
     }
 
     private var pick: some View {
-        VStack(alignment: .leading, spacing: Space.cards) {
+        VStack(alignment: .leading, spacing: Space.titleToContent) {
             Text("Choisissez la station pleine où vous vouliez rendre votre vélo.")
                 .typo(.body(.lead)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
             VStack(alignment: .leading, spacing: Space.label) {
@@ -84,22 +84,17 @@ struct ViaSheet: View {
                     .typo(.body(.input)).foregroundStyle(Palette.ink).autocorrectionDisabled()
                     .fieldPill()
             }
-            PillButton(variant: .ghost, pending: locating, action: locate) { ButtonIcon(.navigationArrow); Text("Les plus proches") }
-                .padding(.leading, -Space.row)
+            PillButton(variant: .secondary, pending: locating, action: locate) { ButtonIcon(.navigationArrow); Text("Autour de moi") }
             switch model.stations {
             case .loading:
-                VStack(alignment: .leading, spacing: Space.label) {
-                    Text("Station pleine").typo(.caps(.label))
-                    Capsule().frame(height: Layout.control)
-                }
-                .skeleton(Radius.capsule)
+                Capsule().frame(height: Layout.control).skeleton(Radius.capsule)
             case .failed(let failure):
                 ErrorNotice(failure: failure, pending: model.stationsPending) { Task { await model.loadStations() } }
             case .ready:
                 if choices.isEmpty {
                     Text("Aucune station pleine ne correspond à votre recherche.").typo(.body(.base)).foregroundStyle(Palette.inkSoft)
                 } else {
-                    SelectField(label: "Station pleine", value: $selected, options: choices.map { item in
+                    SelectField(label: "Station pleine", hideLabel: true, value: $selected, options: choices.map { item in
                         .init(value: item.number, label: "\(item.name) · N°\u{a0}\(item.number)\(position.map { " · \(formatDistance(haversine($0, item.point)))" } ?? "")")
                     }, layout: .stacked, autoOpen: model.snapshot == .viaChoices, placeholder: "Choisir une station")
                 }
@@ -108,7 +103,7 @@ struct ViaSheet: View {
                 PillButton("Annuler", variant: .ghost, fullWidth: true) { close() }
                 PillButton("Continuer", fullWidth: true) { reviewing = true }.disabled(target == nil)
             }
-            .padding(.top, Space.actions - Space.cards)
+            .padding(.top, Space.label)
         }
     }
 
@@ -150,6 +145,7 @@ struct ViaSheet: View {
                     reviewing = false
                     selected = nil
                     query = ""
+                    model.confirmToast("15 minutes ont été ajoutées à votre trajet.")
                     dismiss()
                 } else if !outcome.isUncertain {
                     refused = outcome

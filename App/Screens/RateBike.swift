@@ -11,6 +11,7 @@ struct RateBike: View {
     @State private var stars: Int?
     @State private var refused: Outcome?
     @State private var checking = false
+    @State private var unverified = false
     @State private var notice: String?
 
     init(trip: Trip, bikeNumber: Int, onRated: @escaping () -> Void = {}, onLater: @escaping () -> Void) {
@@ -61,13 +62,13 @@ struct RateBike: View {
             }
             .padding(.top, Space.label)
             if let failure {
-                FailureBlock(message: failure.message ?? Messages.ratingUnconfirmed, uncertain: uncertain != nil)
+                FailureBlock(message: failure.message ?? Messages.ratingUnconfirmed, uncertain: uncertain != nil, unverified: unverified)
                     .padding(.top, Space.label)
             }
             if let notice { FormError(notice).frame(maxWidth: .infinity, alignment: .leading).padding(.top, Space.label) }
             VStack(spacing: Space.pair) {
                 if uncertain != nil {
-                    PillButton("Vérifier", variant: .secondary, pending: checking, fullWidth: true) { verify() }
+                    PillButton("Vérifier", variant: .secondary, pending: checking, fullWidth: true) { verify(asked: true) }
                     TextLink(title: "Fermer", action: onLater).disabled(checking)
                 } else {
                     PillButton(variant: .primary, pending: sending, fullWidth: true, action: send) { ButtonIcon(.send); Text("Envoyer") }.disabled(stars == nil)
@@ -101,13 +102,14 @@ struct RateBike: View {
             case .finished(let answer): outcome = answer
             }
             Haptics.result(outcome)
-            if outcome.ok { rated() } else if outcome.isUncertain { verify() } else { refused = outcome }
+            if outcome.ok { rated() } else if outcome.isUncertain { verify(asked: false) } else { refused = outcome }
         }
     }
 
-    private func verify() {
+    private func verify(asked: Bool) {
         guard !checking else { return }
         checking = true
+        unverified = false
         let model = model
         let trip = trip
         let key = key
@@ -121,7 +123,9 @@ struct RateBike: View {
             case .refused(let answer)?:
                 Haptics.refused()
                 refused = answer
-            case .uncertain?, nil:
+            case .uncertain?:
+                unverified = asked
+            case nil:
                 break
             }
         }

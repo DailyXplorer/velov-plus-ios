@@ -17,20 +17,26 @@ struct FormError: View {
 }
 
 struct UncertainNote: View {
+    var unverified = false
     var body: some View {
-        Text(Messages.uncertain)
-            .typo(.body(.base)).foregroundStyle(Palette.formError).fixedSize(horizontal: false, vertical: true)
+        if unverified {
+            FormError(Messages.unverified)
+        } else {
+            Text(Messages.uncertain)
+                .typo(.body(.base)).foregroundStyle(Palette.formError).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 
 struct FailureBlock: View {
     let message: String
     var uncertain = false
+    var unverified = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             FormError(message)
-            if uncertain { UncertainNote().padding(.top, Space.label) }
+            if uncertain { UncertainNote(unverified: unverified).padding(.top, Space.label) }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -215,6 +221,7 @@ struct WriteDialog<Question: View>: View {
     @State private var refused: Outcome?
     @State private var notice: String?
     @State private var checking = false
+    @State private var unverified = false
 
     init(title: String, key: String?, ready: Bool = true, intent: [String: String] = [:], run: @escaping () async -> Outcome,
          check: IntentCheck? = nil, done: @escaping ([String: String]) -> Void = { _ in }, restart: Restart? = nil,
@@ -235,7 +242,7 @@ struct WriteDialog<Question: View>: View {
         } extra: {
             if let failure {
                 FailureBlock(message: failure.message ?? (failure.isUncertain ? Messages.noReply : "La modification n’a pas abouti."),
-                             uncertain: uncertain)
+                             uncertain: uncertain, unverified: unverified)
             }
             if let notice { FormError(notice) }
         } actions: {
@@ -245,7 +252,7 @@ struct WriteDialog<Question: View>: View {
             } else if uncertain {
                 PillButton("Fermer", variant: .ghost, fullWidth: true) { dismiss() }.disabled(busy)
                 if check != nil {
-                    PillButton("Vérifier", variant: .secondary, pending: checking, fullWidth: true) { verify() }
+                    PillButton("Vérifier", variant: .secondary, pending: checking, fullWidth: true) { verify(asked: true) }
                 }
             } else {
                 PillButton("Annuler", variant: .ghost, fullWidth: true) { dismiss() }.disabled(busy)
@@ -281,15 +288,16 @@ struct WriteDialog<Question: View>: View {
                 } else if !outcome.isUncertain {
                     refused = outcome
                 } else if check != nil {
-                    verify()
+                    verify(asked: false)
                 }
             }
         }
     }
 
-    private func verify() {
+    private func verify(asked: Bool) {
         guard let key, let check, !checking, let held = model.operations.get(key) else { return }
         checking = true
+        unverified = false
         let operations = model.operations
         Task {
             let settled = await operations.settleHeld(key, check: check)
@@ -302,7 +310,9 @@ struct WriteDialog<Question: View>: View {
             case .refused(let answer)?:
                 Haptics.refused()
                 refused = answer
-            case .uncertain?, nil:
+            case .uncertain?:
+                unverified = asked
+            case nil:
                 break
             }
         }

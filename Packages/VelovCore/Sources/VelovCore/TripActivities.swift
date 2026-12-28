@@ -89,7 +89,13 @@ public final class TripActivities {
         for running in host.rides {
             let same = ride.tripId != nil && running.ride.tripId == ride.tripId
             let pending = adoptPending && running.ride.tripId == nil
-            if kept == nil && (same || pending) { kept = running } else { close(running, endedAt: end(of: running, in: latest)) }
+            if kept == nil && (same || pending) {
+                kept = running
+            } else if let end = end(of: running, in: latest) {
+                close(running, endedAt: end)
+            } else {
+                host.end(running.id, running.ride, dismissAt: nil)
+            }
         }
         guard let kept else {
             host.start(ride, staleDate: ride.startedAt.addingTimeInterval(Self.staleAfter))

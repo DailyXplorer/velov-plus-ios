@@ -24,6 +24,19 @@ public struct ProfileDraft: Equatable, Sendable {
         }
         return next
     }
+
+    public func dropping(_ sent: ProfileBody, for profile: Profile) -> ProfileDraft {
+        let shown = ProfileDraft(profile)
+        var next = self
+        if sent.firstName != nil { next.firstName = shown.firstName }
+        if sent.lastName != nil { next.lastName = shown.lastName }
+        if sent.address != nil { next.address = shown.address; next.complement = shown.complement }
+        if sent.zipCode != nil { next.zipCode = shown.zipCode }
+        if sent.city != nil { next.city = shown.city }
+        if sent.country != nil { next.country = shown.country }
+        if sent.phoneNumber != nil { next.phone = shown.phone }
+        return next
+    }
 }
 
 public struct ProfileProblem: Error, Equatable, Sendable {

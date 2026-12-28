@@ -45,6 +45,20 @@ final class ProfileDraftTests: XCTestCase {
         XCTAssertEqual(try reviewProfile(stored, next)?.get(), ProfileBody(city: "Villeurbanne"))
     }
 
+    func testTheFieldsVelovKeptDifferentlyShowItsValuesAndTheOthersWhatWasTyped() {
+        var stored = profile
+        stored.address = "2 RUE EXEMPLE"
+        stored.phoneNumber = "+33698765432"
+        var draft = ProfileDraft(profile)
+        draft.address = "2 rue de l’Exemple"
+        draft.phone = "06 98 76 54 33"
+        draft.city = "Villeurbanne"
+        let sent = ProfileBody(address: ProfileAddress(name: "2 rue de l’Exemple", complement: ""), phoneNumber: "+33698765433")
+        let early = draft.dropping(sent, for: profile).rebased(from: profile, to: stored)
+        let late = draft.rebased(from: profile, to: stored).dropping(sent, for: stored)
+        for next in [early, late] { XCTAssertEqual([next.address, next.phone, next.city], ["2 RUE EXEMPLE", "+33698765432", "Villeurbanne"]) }
+    }
+
     func testTheOtherFieldsKeepTheirChecksAndOnlyWhatChangedIsSent() throws {
         var draft = ProfileDraft(profile)
         draft.city = "Villeurbanne"

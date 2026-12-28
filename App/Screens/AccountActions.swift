@@ -56,6 +56,7 @@ struct ProfilePage: View {
     @State private var notice: String?
     @State private var review: ProfileReview?
     @State private var saved = false
+    @State private var differing: ProfileBody?
     @FocusState private var focus: ProfileField?
 
     private var profile: Profile? { model.dashboard?.profile }
@@ -70,15 +71,23 @@ struct ProfilePage: View {
             guard let new else { return }
             draft = draft.flatMap { draft in old.map { draft.rebased(from: $0, to: new) } } ?? draft ?? ProfileDraft(new)
         }
-        .sheet(item: $review, onDismiss: { if saved { dismiss() } }) { review in
+        .sheet(item: $review, onDismiss: closed) { review in
             WriteDialog(title: "Enregistrer les modifications\u{a0}?", key: OperationKey.profile, intent: profile.map { profileIntent(review.body, before: $0) } ?? [:], run: {
                 await attempt { try await model.service.updateProfile(review.body) }
             }, check: { intent in
                 let check = profileCheck(intent, after: try await model.service.dashboard().profile)
+                differing = check == .different && isProfileChange(intent, review.body) ? review.body : nil
                 if check == .different { Task { await model.loadDashboard() } }
                 return check
             }, done: { done(isProfileChange($0, review.body)) })
         }
+    }
+
+    private func closed() {
+        if saved { return dismiss() }
+        guard let sent = differing, let profile, model.operations.get(OperationKey.profile) == nil else { return }
+        differing = nil
+        draft = draft?.dropping(sent, for: profile)
     }
 
     private func done(_ mine: Bool) {

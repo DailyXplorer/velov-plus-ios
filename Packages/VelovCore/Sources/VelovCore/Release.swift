@@ -21,14 +21,14 @@ public struct Release: Equatable, Sendable {
     }
 }
 
-public enum Departure: Equatable, Sendable { case unseen, riding(Trip), over }
+public enum Departure: Equatable, Sendable { case unseen, riding(Trip), over(Trip) }
 
 public func departure(ongoing: [Trip]?, bike: Int, sentAt: Date, limit: TimeInterval = Reconcile.departureLimit, now: () -> Date = Date.init,
                       read: @escaping @Sendable () async throws -> TripCheck) async -> Departure {
     if let trip = ongoing?.first(where: { $0.bikeNumber == bike }) { return .riding(trip) }
     guard now().timeIntervalSince(sentAt) >= TimeInterval(Release.seconds), let trips = await answer(within: limit, read) else { return .unseen }
     if let trip = trips.ongoing?.first(where: { $0.bikeNumber == bike }) { return .riding(trip) }
-    return unlockCheck(trips, bike: bike, since: sentAt, now: now()) == .applied ? .over : .unseen
+    return finishedRide(trips, bike: bike, sentAt: sentAt).map(Departure.over) ?? .unseen
 }
 
 private func answer<T: Sendable>(within limit: TimeInterval, _ read: @escaping @Sendable () async throws -> T) async -> T? {

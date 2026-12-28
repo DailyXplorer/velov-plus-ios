@@ -503,13 +503,14 @@ final class AppModel {
         Task { await loadBookings(force: true) }
     }
 
-    func unlocked(bookingId: String?, ride: Ride?) {
+    func unlocked(bookingId: String?, ride: Ride? = nil, over: Trip? = nil) {
         if let bookingId {
             bookings.removeAll { $0.id == bookingId }
             activities.end(bookingId: bookingId)
         }
         if snapshot == nil, let ride {
             rides.unlocked(ride)
+        if let over { return tripDocked(over.id, latest: over) }
             dockWatch.follow(ride.tripId, bike: ride.bikeNumber)
         }
         statsChanged()

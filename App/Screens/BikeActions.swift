@@ -168,8 +168,8 @@ struct BikeActionSheet: View {
         dismiss()
     }
 
-    private func ended() {
-        model.unlocked(bookingId: bookingId, ride: nil)
+    private func ended(_ trip: Trip) {
+        model.unlocked(bookingId: bookingId, over: trip)
         done(.unlock)
         model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) est terminé.")
         dismiss()
@@ -239,7 +239,7 @@ struct BikeActionSheet: View {
                     switch departure {
                     case .unseen: return started(nil, sentAt: sentAt)
                     case .riding(let trip): return started(trip, sentAt: sentAt)
-                    case .over: return ended()
+                    case .over(let trip): return ended(trip)
                     }
                 }
                 model.booked(booking)
@@ -265,6 +265,7 @@ struct BikeActionSheet: View {
         Task {
             defer { checking = false }
             var trip: Trip?
+            var over: Trip?
             let settled = await model.operations.settleHeld(key) { _ in
                 try await TechnicalJournal.$operation.withValue(key) {
                     switch action {
@@ -273,6 +274,7 @@ struct BikeActionSheet: View {
                     case .unlock:
                         let answer = try await model.service.tripCheck()
                         trip = answer.ongoing?.first { $0.bikeNumber == place.bikeNumber }
+                        over = finishedRide(answer, bike: place.bikeNumber, sentAt: held.sentAt ?? held.at)
                         let bookings = bookingId == nil ? nil : try? await model.service.bookings()
                         return unlockCheck(answer, bike: place.bikeNumber, since: held.at, sentAt: held.sentAt, now: Date(), booking: bookingId, bookings: bookings)
                     }
@@ -281,7 +283,7 @@ struct BikeActionSheet: View {
             switch settled {
             case .done?:
                 Haptics.success()
-                guard action == .book else { return trip == nil ? ended() : started(trip, sentAt: nil) }
+                guard action == .book else { return if trip == nil, let over { ended(over) } else { started(trip, sentAt: nil) } }
                 await model.loadBookings(force: true)
                 done(.book)
                 confirmBooking()

@@ -34,9 +34,9 @@ final class ReleaseTests: XCTestCase {
     func testAClearAnswerReadAfterItsRideFindsTheRideOver() async {
         let over = TripCheck(ongoing: [], latest: ride(start: 20, end: 900))
         let found = await departure(after: 1200) { over }
-        XCTAssertEqual(found, .over)
+        XCTAssertEqual(found, over.latest.map(Departure.over))
         let unlisted = await departure(after: 1200, listed: nil) { over }
-        XCTAssertEqual(unlisted, .over, "the list that came with the answer was lost")
+        XCTAssertEqual(unlisted, over.latest.map(Departure.over), "the list that came with the answer was lost")
         let riding = ride(start: 20)
         let pulled = await departure(after: 70) { TripCheck(ongoing: [riding], latest: nil) }
         XCTAssertEqual(pulled, .riding(riding), "the bike was pulled after the first list")

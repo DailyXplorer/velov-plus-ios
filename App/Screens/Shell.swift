@@ -25,10 +25,10 @@ struct Shell: View {
                 case .logout: LogoutSheet()
                 case .unlock(let booking):
                     if let place = Place(booking) {
-                        BikeActionSheet(place: place, bookingId: booking.id, action: .unlock, other: { model.findBike(atStation: place.stationNumber) })
+                        BikeActionSheet(place: place, bookingId: booking.id, action: .unlock, other: { model.findBike(atStation: place.stationNumber) }, points: model.checkPoints)
                     }
                 case .ended(let trip): TripEndedSheet(trip: trip)
-                case .via: ViaSheet()
+                case .via(let tripId): ViaSheet(tripId: tripId)
                 }
             }
             .background {
@@ -553,7 +553,8 @@ struct Banners: View {
 
     var body: some View {
         VStack(spacing: Space.cards) {
-            if let trip = model.dashboard?.ongoing?.first { OngoingBanner(trip: trip) }
+            let trips = model.dashboard?.ongoing ?? []
+            ForEach(trips) { OngoingBanner(trip: $0, several: trips.count > 1) }
             ForEach(model.bookings) { BookingBanner(booking: $0) }
         }
         .padding(.bottom, model.dashboard?.ongoing?.isEmpty == false || !model.bookings.isEmpty ? bottom : 0)
@@ -595,8 +596,13 @@ private func elapsedClock(_ seconds: Int) -> String {
 
 struct OngoingBanner: View {
     let trip: Trip
+    let several: Bool
     @Environment(AppModel.self) private var model
 
+    private var title: String {
+        guard several, let bike = trip.bikeNumber else { return "Trajet en cours" }
+        return "Trajet avec le vélo \(bike)"
+    }
     private var since: String? {
         guard let started = trip.startedAt else { return trip.startStation }
         return "Vélo pris à \(formatDate(started, .time))\(trip.startStation.map { " à \($0)" } ?? "")"
@@ -606,10 +612,10 @@ struct OngoingBanner: View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
             let elapsed = trip.startedAt.map { max(0, Int(context.date.timeIntervalSince($0).rounded())) }
             RedBanner(icon: .personSimpleBike, value: elapsed.map(elapsedClock),
-                      label: elapsed.map { "Trajet en cours depuis \(max(1, $0 / 60))\u{a0}min" } ?? "Trajet en cours",
-                      title: "Trajet en cours", detail: since) {
+                      label: elapsed.map { "\(title) depuis \(max(1, $0 / 60))\u{a0}min" } ?? title,
+                      title: title, detail: since) {
                 OnRedPill(title: "Trouver une place") { model.findStand() }
-                OnRedPill(title: "15 minutes de plus") { model.sheet = .via }
+                OnRedPill(title: "15 minutes de plus") { model.sheet = .via(tripId: trip.id) }
             }
         }
     }

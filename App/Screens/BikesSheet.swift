@@ -273,6 +273,7 @@ struct BikeDetail: View {
     @State private var pending: PendingAction?
     @State private var unlockedHere = false
     @State private var wantsOther = false
+    @State private var wantsPoints = false
 
     private var own: Set<Int> { Set(model.bookings.compactMap(\.bikeNumber)) }
     private var item: AssessedBike? { preloaded ?? loaded.value }
@@ -297,6 +298,10 @@ struct BikeDetail: View {
         .sheet(item: $pending, onDismiss: {
             if unlockedHere { (close ?? { dismiss() })() }
             if wantsOther { other?() }
+            if wantsPoints {
+                close?()
+                model.checkPoints()
+            }
         }) {
             BikeActionSheet(place: $0.place, bookingId: $0.bookingId, action: $0.action, done: { action in
                 if action == .unlock { unlockedHere = true }
@@ -305,6 +310,9 @@ struct BikeDetail: View {
                     wantsOther = true
                     pending = nil
                 }
+            }, points: {
+                wantsPoints = true
+                pending = nil
             })
         }
     }

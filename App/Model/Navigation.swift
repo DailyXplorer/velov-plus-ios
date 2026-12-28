@@ -30,14 +30,14 @@ enum ActiveSheet: Identifiable {
     case logout
     case unlock(Booking)
     case ended(Trip)
-    case via
+    case via(tripId: String)
 
     var id: String {
         switch self {
         case .logout: "logout"
         case .unlock(let booking): "unlock-\(booking.id)"
         case .ended(let trip): "ended-\(trip.id)"
-        case .via: "via"
+        case .via(let tripId): "via-\(tripId)"
         }
     }
 }

@@ -67,6 +67,7 @@ enum SnapshotScreen: String {
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
     case favoriteUncertain, favoriteSlow, accountSlow, accountReturns, stationEmptied, stationsLate, bookingUsed, unlockRefuted
     case locationSlow, favoriteExpired, unlockEnded, unlockLate, unlockLateEnded
+    case secondCode, secondPoints, secondReady, secondShort, secondHeld, secondUnsure, secondRefused, secondFailed, secondSent, secondMaxed, secondBanners
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -74,19 +75,22 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .unlockLateEnded, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
+    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .unlockLateEnded, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) || invites }
 
-    var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
+    var invites: Bool { [.secondCode, .secondPoints, .secondReady, .secondShort, .secondHeld, .secondUnsure, .secondRefused, .secondFailed, .secondSent, .secondMaxed].contains(self) }
+
+    var riding: Bool { invites && self != .secondMaxed || [.secondBanners, .ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
     var opensBikes: Bool { [.bikeList, .stationEmptied, .unlockRefuted, .bikePush, .bikeSheet, .bikeAvoid, .bikeAvoidList, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeListFailure, .bikeOwnBooking, .dockWhileBikes, .guestBikeSheet].contains(self) }
 
     var pushesBike: Bool { [.bikeSheet, .unlockRefuted, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
-    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded].contains(self) }
+    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded].contains(self) || invites }
 
     var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike, .bookingUsed].contains(self) }
 
-    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded, .bookRefused, .bookUncertain].contains(self) }
+    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded, .bookRefused, .bookUncertain,
+                             .secondHeld, .secondUnsure, .secondRefused, .secondSent, .secondMaxed].contains(self) }
 }
 
 @MainActor
@@ -123,7 +127,7 @@ final class AppModel {
     private var docked: Set<String> = []
     private var openSheets = 0
     private var mapHeld = false
-    private var queuedEnded: Trip?
+    private var queuedEnded: [Trip] = []
     private var greeted = false
     @ObservationIgnored private let session = SessionGeneration(open: false)
     @ObservationIgnored private lazy var forgetter = Forgetter { [service] in await service.forgetSession() }
@@ -136,7 +140,7 @@ final class AppModel {
             switch result {
             case .success(let answer):
                 rides.observed(answer.ongoing, latest: answer.latest)
-                if let trip = answer.ongoing?.first, dashboard?.ongoing?.contains(where: { $0.id == trip.id }) == false { Task { await loadDashboard() } }
+                if let listed = answer.ongoing.map({ Set($0.map(\.id)) }), !listed.isEmpty, let shown = dashboard?.ongoing, listed != Set(shown.map(\.id)) { Task { await loadDashboard() } }
                 return answer
             case .failure(let error as VelovError) where error.code == .expired:
                 expire()
@@ -177,7 +181,7 @@ final class AppModel {
         }
         paths = Self.snapshotPaths(snapshot)
         if snapshot == .logoutDialog { sheet = .logout }
-        if snapshot?.riding == true, snapshot != .ongoingBanner, snapshot != .ongoingTrips { sheet = .via }
+        if [.viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(snapshot) { sheet = .via(tripId: SampleData.rideId) }
     }
 
     private static func snapshotPaths(_ snapshot: SnapshotScreen?) -> [Page: [Route]] {
@@ -352,6 +356,30 @@ final class AppModel {
         return .superseded
     }
 
+    func secondRider() -> SecondRider? {
+        SecondRider(operations: operations, promos: promoBacking, calls: .init(
+            status: { [self] in
+                let result = await session.load { try await service.invitation() }
+                if case .failure(let error as VelovError)? = result, error.code == .expired {
+                    expire()
+                    return nil
+                }
+                return result
+            },
+            obtain: { [service] in try await service.consumePromoCode(expectedCost: $0) },
+            convert: { [service] in try await service.spendInvitation(code: $0) },
+            run: { [self] key, meta, send in await runOnce(key, meta: meta, send) },
+            spent: { [self] in
+                statsChanged()
+                Task { await loadDashboard() }
+            }))
+    }
+
+    func checkPoints() {
+        sheet = nil
+        select(.points)
+    }
+
     func statsChanged() {
         statsCache.clear { [service] in await service.forgetStats() }
     }
@@ -389,7 +417,7 @@ final class AppModel {
         guard snapshot == nil else { return }
         let ongoing = data.ongoing?.filter { !docked.contains($0.id) }
         if foreground { rides.observed(ongoing, latest: data.trips.flatMap(latestFinished)) }
-        if let trip = ongoing?.first { dockWatch.follow(trip.id) }
+        for trip in ongoing ?? [] { dockWatch.follow(trip.id) }
         guard !greeted else { return }
         switch greeting(trips: data.trips, ongoing: data.ongoing, store: UserDefaults.standard) {
         case .undecided: break
@@ -413,14 +441,14 @@ final class AppModel {
     }
 
     private func showEnded(_ trip: Trip) {
-        if sheetOpen { queuedEnded = trip } else { sheet = .ended(trip) }
+        if sheetOpen { queuedEnded = queuedEnded.filter { $0.id != trip.id } + [trip] } else { sheet = .ended(trip) }
         if snapshot == nil { rides.finished(trip) }
     }
 
     func closeEnded(_ trip: Trip) {
         if snapshot == nil { dismissTrip(UserDefaults.standard, trip.id) }
         if case .ended(let shown)? = sheet, shown.id == trip.id { sheet = nil }
-        if queuedEnded?.id == trip.id { queuedEnded = nil }
+        queuedEnded.removeAll { $0.id == trip.id }
     }
 
     func sheetAppeared() { openSheets += 1 }
@@ -429,9 +457,8 @@ final class AppModel {
         openSheets = max(0, openSheets - 1)
         guard !sheetOpen else { return }
         mapHeld = false
-        guard let trip = queuedEnded else { return }
-        queuedEnded = nil
-        sheet = .ended(trip)
+        guard !queuedEnded.isEmpty else { return }
+        sheet = .ended(queuedEnded.removeFirst())
     }
 
     func push(_ route: Route, on page: Page) {
@@ -531,7 +558,7 @@ final class AppModel {
         session.begin()
         guestStore.remember(false)
         sheet = nil
-        queuedEnded = nil
+        queuedEnded = []
         operations.use(account: await service.accountEmail())
         phase = .loading
         refreshAll()
@@ -561,7 +588,7 @@ final class AppModel {
         dockWatch.stop()
         bookings = []
         sheet = nil
-        queuedEnded = nil
+        queuedEnded = []
         paths = [:]
         unsaved = nil
         leaving = nil

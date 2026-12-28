@@ -2,6 +2,7 @@ import SwiftUI
 import VelovCore
 
 struct ViaSheet: View {
+    let tripId: String
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
@@ -14,7 +15,7 @@ struct ViaSheet: View {
 
     private var choices: [Station] { fullStations(model.stations.value?.stations ?? [], query: query, position: position) }
     private var operationKey: String? {
-        guard let digest = model.operations.digest, let tripId = model.dashboard?.ongoing?.first?.id else { return nil }
+        guard let digest = model.operations.digest, model.dashboard?.ongoing?.contains(where: { $0.id == tripId }) == true else { return nil }
         return OperationKey.via(digest, tripId: tripId)
     }
     private var operation: Operations.Entry? { operationKey.flatMap { model.operations.get($0) } }
@@ -133,7 +134,7 @@ struct ViaSheet: View {
         let model = model
         Task {
             let result = await model.runOnce(operationKey, meta: ["number": String(station.number), "name": station.name]) {
-                await attempt { try await model.service.requestExtraTime(stationNumber: station.number) }
+                await attempt { try await model.service.requestExtraTime(stationNumber: station.number, tripId: tripId) }
             }
             switch result {
             case .superseded: break

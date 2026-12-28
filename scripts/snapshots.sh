@@ -54,6 +54,15 @@ shot unlockConfirm 12-unlock-confirm 7
 shot unlockUncertain 13-unlock-uncertain 9
 shot unlockReleased 13b-unlock-released 7
 shot unlockRefused 13c-unlock-refused 7
+shot secondCode 13d-second-code 7
+shot secondPoints 13e-second-points 7
+shot secondReady 13f-second-ready 7
+shot secondShort 13g-second-short 7
+shot secondHeld 13h-second-held 8
+shot secondUnsure 13i-second-unsure 8
+shot secondRefused 13j-second-refused 8
+shot secondFailed 13k-second-failed 7
+shot secondMaxed 13l-second-maxed 9
 shot rateCard 14-rate-card 6
 shot accountEdit 15-account-edit 6
 shot tripEnded 17-trip-ended 6
@@ -70,6 +79,7 @@ shot statsRecords 16d-stats-records 9
 shot statsBike 16f-stats-bike-sheet 12
 shot statsEnd 16e-stats-end 9
 shot ongoingBanner 19-ongoing-banner 7
+shot secondBanners 19b-second-banners 7
 shot ongoingTrips 19c-ongoing-trips 7
 shot bikePage 20-bike-page 9
 shot profilePage 21-profile-page 7

@@ -1,9 +1,10 @@
 import Foundation
 
 public enum Messages {
+    public static let maxBikes = "trips.exception.invalid.customer.maxBikesRented"
     public static let releaseCodes: [String: String] = [
         "trips.exception.bookings.already.reserved": "Ce vélo est réservé par un autre usager. Choisissez-en un autre.",
-        "trips.exception.invalid.customer.maxBikesRented": "Vous avez déjà un trajet en cours. Terminez-le avant de prendre un autre vélo.",
+        maxBikes: "Vous avez déjà un trajet en cours. Terminez-le avant de prendre un autre vélo.",
         "kiwi.exception.customer.rent.time.limit": "Il faut attendre un peu entre deux trajets. Réessayez dans quelques minutes.",
         "kiwi.exception.customer.insuffisant.right": "Votre abonnement n’est pas valide en ce moment.",
         "kiwi.exception.customer.paymentmode.not.valid": "Veuillez mettre à jour votre mode de paiement.",
@@ -22,7 +23,10 @@ public enum Messages {
     ]
     public static let accountCodes: [String: String] = [
         "accounts.exception.validation.failed": "Vélo’v a refusé ces coordonnées : vérifiez le numéro de téléphone et l’adresse.",
-        "accounts.exception.notacceptable.account.phone.invalid": "Ce numéro de téléphone n’est pas valide."
+        "accounts.exception.notacceptable.account.phone.invalid": "Ce numéro de téléphone n’est pas valide.",
+        "rewards.exception.insufficient.rewards": "Votre solde de points ne suffit pas.",
+        "rewards.exception.locked.account": "Votre compte Vélo’v doit être actif pour obtenir une invitation.",
+        "rewards.exception.no.valid.subscription": "Vous devez avoir un abonnement en cours de validité pour obtenir une invitation."
     ]
     public static let rewardReasons: [String: String] = [
         "RATE_BIKE": "Vélo évalué", "START_STATION_FULL": "Départ d’une station pleine", "END_STATION_EMPTY": "Arrivée dans une station vide",
@@ -43,6 +47,7 @@ public enum Messages {
     public static let viaUnconfirmed = "Vélo’v n’a pas confirmé les minutes supplémentaires. Les 15 minutes ont peut-être été ajoutées."
     public static let contactNoAnswer = "Vélo’v ne répond pas. Votre message a peut-être déjà été envoyé."
     public static let promoNoAnswer = "Vélo’v ne répond pas. Vos points ont peut-être été débités."
+    public static let ticketNoAnswer = "Vélo’v ne répond pas. Votre invitation a peut-être été utilisée."
     public static let notSent = "Vélo’v ne répond pas. Rien n’a été envoyé."
     public static let uncertain = "Le résultat est incertain : vérifiez avant de réessayer."
     public static let unverified = "Le résultat est incertain et n’a pas pu être vérifié. Vérifiez de nouveau avant de réessayer."

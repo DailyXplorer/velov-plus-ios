@@ -358,6 +358,45 @@ final class TripEndTests: XCTestCase {
         XCTAssertNil(queue.next())
     }
 
+    func both(_ ids: String..., latest: Trip? = nil) -> Result<TripCheck, Error> {
+        .success(TripCheck(ongoing: ids.map { Trip(id: $0, status: "STARTED") }, latest: latest))
+    }
+
+    func testTwoTripsAreWatchedTogetherAndEachDocksOnce() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("t-1")
+        watch.follow("t-2")
+        XCTAssertEqual(harness.pending, 1, "one check reads both")
+        harness.answers = [both("t-1", "t-2")] + Array(repeating: both("t-2"), count: 7)
+        for _ in 0..<7 { await fire(harness) }
+        XCTAssertTrue(harness.docked.isEmpty, "the history is not read while a trip runs, so the first one waits two minutes")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["t-1"])
+        XCTAssertTrue(watch.active)
+        harness.answers = [both("t-1", "t-2"), .success(TripCheck(ongoing: [], latest: finished("t-2", endedMinutesAgo: 0)))]
+        await fire(harness)
+        watch.follow("t-1")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["t-1", "t-2"], "an older answer never docks the same trip twice")
+        XCTAssertFalse(watch.active)
+    }
+
+    func testASecondUnlockIsWatchedWhileTheFirstTripRuns() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("t-1")
+        watch.follow(nil)
+        harness.answers = [both("t-1"), both("t-1", "t-2"), .success(TripCheck(ongoing: [], latest: finished("t-2", endedMinutesAgo: 0)))]
+        for _ in 0..<3 { await fire(harness) }
+        XCTAssertEqual(harness.docked.map(\.0), ["t-2"])
+        XCTAssertTrue(watch.active, "the first trip has not appeared in the history yet")
+        harness.answers = [.success(TripCheck(ongoing: [], latest: finished("t-1", endedMinutesAgo: 0)))]
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["t-2", "t-1"])
+        XCTAssertFalse(watch.active)
+    }
+
     func testOneCheckAtATimeAndAStopIgnoresTheAnswerInFlight() async {
         let harness = Harness(clock: now)
         var release: CheckedContinuation<Void, Never>?

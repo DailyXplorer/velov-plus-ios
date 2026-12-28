@@ -57,19 +57,28 @@ public final class TripActivities {
     public var missing: [String] { host.rides.compactMap(\.ride.tripId).filter { missingSince[$0] != nil } }
 
     public func unlocked(_ ride: Ride) {
-        follow(ride, latest: nil, adoptPending: false, startKnown: true)
+        let running = ride.tripId.flatMap { id in host.rides.first { $0.ride.tripId == id } }
+        for earlier in host.rides where earlier.id != running?.id && waits(earlier.ride, for: ride.bikeNumber) { host.end(earlier.id, earlier.ride, dismissAt: nil) }
+        show(ride, in: running, startKnown: true)
     }
 
     public func observed(_ ongoing: [Trip]?, latest: Trip? = nil) {
         guard let ongoing else { return }
-        guard let trip = ongoing.first(where: { !ended.contains($0.id) }) else { return settle(latest) }
-        follow(Ride(trip, now: now()), latest: latest, adoptPending: true, startKnown: trip.startedAt != nil)
+        var others = host.rides
+        func take(_ matches: (Ride) -> Bool) -> RunningRide? {
+            others.firstIndex { matches($0.ride) }.map { others.remove(at: $0) }
+        }
+        let trips = ongoing.filter { !ended.contains($0.id) }
+        for (trip, known) in trips.map({ trip in (trip, take { $0.tripId == trip.id }) }) {
+            show(Ride(trip, now: now()), in: known ?? take { waits($0, for: trip.bikeNumber) }, startKnown: trip.startedAt != nil)
+        }
+        settle(others, latest)
     }
 
     public func finished(_ trip: Trip) {
         let endedAt = trip.endedAt ?? now()
         ended.insert(trip.id)
-        for running in host.rides where running.ride.tripId == trip.id || (running.ride.tripId == nil && endedAt > running.ride.startedAt) {
+        for running in host.rides where running.ride.tripId == trip.id || (waits(running.ride, for: trip.bikeNumber) && endedAt > running.ride.startedAt) {
             close(running, endedAt: trip.endedAt)
         }
     }
@@ -83,31 +92,23 @@ public final class TripActivities {
         for running in host.rides { host.end(running.id, running.ride, dismissAt: nil) }
     }
 
-    private func follow(_ ride: Ride, latest: Trip?, adoptPending: Bool, startKnown: Bool) {
+    private func waits(_ ride: Ride, for bike: Int?) -> Bool {
+        ride.tripId == nil && (bike == nil || ride.bikeNumber == nil || ride.bikeNumber == bike)
+    }
+
+    private func show(_ ride: Ride, in running: RunningRide?, startKnown: Bool) {
         if let tripId = ride.tripId { missingSince[tripId] = nil }
-        var kept: RunningRide?
-        for running in host.rides {
-            let same = ride.tripId != nil && running.ride.tripId == ride.tripId
-            let pending = adoptPending && running.ride.tripId == nil
-            if kept == nil && (same || pending) {
-                kept = running
-            } else if let end = end(of: running, in: latest) {
-                close(running, endedAt: end)
-            } else {
-                host.end(running.id, running.ride, dismissAt: nil)
-            }
-        }
-        guard let kept else {
+        guard let running else {
             host.start(ride, staleDate: ride.startedAt.addingTimeInterval(Self.staleAfter))
             return host.endBookings()
         }
         var next = ride
-        if !startKnown { next.startedAt = kept.ride.startedAt }
-        if next != kept.ride { host.update(kept.id, next, staleDate: next.startedAt.addingTimeInterval(Self.staleAfter)) }
+        if !startKnown { next.startedAt = running.ride.startedAt }
+        if next != running.ride { host.update(running.id, next, staleDate: next.startedAt.addingTimeInterval(Self.staleAfter)) }
     }
 
-    private func settle(_ latest: Trip?) {
-        for running in host.rides {
+    private func settle(_ others: [RunningRide], _ latest: Trip?) {
+        for running in others {
             if let end = end(of: running, in: latest) {
                 close(running, endedAt: end)
             } else if let tripId = running.ride.tripId {

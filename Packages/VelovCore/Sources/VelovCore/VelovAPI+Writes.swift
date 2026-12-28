@@ -1,6 +1,6 @@
 import Foundation
 
-private let currentSubscriptions = "subscriptions?periods=CURRENT&typeList=ST&typeList=LT&isLocked=false"
+private let tripMediaType = "application/vnd.trip.v6+json"
 private let noSubscription = Outcome.refusal("local.no.subscription", "Vous n’avez pas d’abonnement valide. Achetez un ticket ou un abonnement dans l’app Vélo’v.")
 
 extension VelovAPI {
@@ -13,15 +13,50 @@ extension VelovAPI {
         return writes
     }
 
-    private func currentSubscriptionList(_ account: String, _ identity: Identity, accept: String = Guesses.subscriptionMediaType) async throws -> [JSON] {
-        guard let list = try await read("\(account)/\(currentSubscriptions)", identity, accept: accept).array else { throw ShapeError("subscriptions is not a list") }
+    private func currentSubscriptionList(_ account: String, _ identity: Identity, periods: String = "CURRENT", accept: String = Guesses.subscriptionMediaType) async throws -> [JSON] {
+        guard let list = try await read("\(account)/subscriptions?periods=\(periods)&typeList=ST&typeList=LT&isLocked=false", identity, accept: accept).array else { throw ShapeError("subscriptions is not a list") }
         return list
     }
 
     private func currentSubscriptionId(_ account: String, _ identity: Identity) async throws -> String? {
-        try await currentSubscriptionList(account, identity).first {
-            $0["id"]?.string != nil && $0["isLocked"]?.bool != true && ($0["periods"]?.array?.isEmpty == false)
-        }?["id"]?.string
+        mainPlan(try await currentSubscriptionList(account, identity))
+    }
+
+    private func rawTrips(_ account: String, _ identity: Identity, _ path: String) async throws -> [RawTrip] {
+        try RawTrip.list(try await read("\(account)/\(path)", identity, accept: tripMediaType))
+    }
+
+    private func readSecondRide(_ account: String, _ identity: Identity) async throws -> (plan: SecondRidePlan, riding: Bool) {
+        async let currentPlans = currentSubscriptionList(account, identity)
+        async let futurePlans = currentSubscriptionList(account, identity, periods: "FUTURE")
+        async let ongoingTrips = rawTrips(account, identity, "trips/ongoing")
+        let (current, future, ongoing) = try await (currentPlans, futurePlans, ongoingTrips)
+        let finished = current.contains(where: mayBeSpent) ? try await rawTrips(account, identity, "trips?status=FINISHED") : []
+        return (secondRide(current: current, future: future, ongoing: ongoing.map(\.subscriptionId), finished: finished.map(\.subscriptionId)), !ongoing.isEmpty)
+    }
+
+    public func invitation(_ identity: Identity) async throws -> InvitationStatus {
+        let account = "/accounts/\(try await accountId(identity))"
+        @Sendable func optional<T: Sendable>(_ load: @escaping @Sendable () async throws -> T) async throws -> T? {
+            do { return try await load() } catch let error as VelovError where error.code == .expired { throw error } catch { return nil }
+        }
+        async let second = readSecondRide(account, identity)
+        async let points = optional { try await self.read("\(account)/rewards", identity, accept: Guesses.promocodeAccept) }
+        async let ruleList = optional { try await self.rules.get("all") { try await self.read("/rewards/configurations", identity, accept: Guesses.promocodeAccept).array ?? [] } }
+        let ((plan, riding), rewards, configured) = try await (second, points, ruleList)
+        let cost = configured?.first { $0["name"]?.string == Guesses.promocodeReward && $0["enable"]?.bool == true }?["reward"]?.number
+        return InvitationStatus(riding: riding, ready: plan.ready, ticket: plan.ticket, cost: cost.map { Int($0) }, balance: rewards?["balance"]?.number.map { Int($0) })
+    }
+
+    public func spendInvitation(_ identity: Identity, code: String, now: Date = Date()) async throws -> InvitationResult {
+        let auth = try await writer(identity)
+        let account = "/accounts/\(auth.accountId)"
+        if try await beforeSending({ try await readSecondRide(account, identity).plan.ready }) { return InvitationResult(outcome: Outcome(ok: true, httpStatus: 200), converted: false) }
+        if let refused = try await beforeSending({ try await Writes.quoteInvitation(auth, code: code, now: now, http: try await http(identity)) }) {
+            return InvitationResult(outcome: refused, converted: false)
+        }
+        let outcome = try await Writes.postInvitation(auth, code: code, now: now, http: try await http(identity))
+        return await completeInvitation(outcome, pause: client.pause) { try await readSecondRide(account, identity).plan.ticket }
     }
 
     private func stationUUID(_ number: Int) async throws -> String? {
@@ -53,14 +88,20 @@ extension VelovAPI {
         return (outcome, toBooking(booking, stations: await stationsByNumber(), bikeNumbers: [bikeId: bike.number]))
     }
 
-    public func unlock(_ identity: Identity, stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
+    public func unlock(_ identity: Identity, stationNumber: Int, standNumber: Int, bikeNumber: Int, second: Bool = false) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         let auth = try await writer(identity)
         let account = "/accounts/\(auth.accountId)"
-        guard let subscriptionId = try await beforeSending({ try await currentSubscriptionId(account, identity) }) else { return (noSubscription, nil) }
+        let (subscriptionId, missing) = try await beforeSending {
+            guard second else { return (try await currentSubscriptionId(account, identity), noSubscription) }
+            let plan = try await readSecondRide(account, identity).plan
+            return (plan.subscriptionId, plan.pending ? Outcome.refusal("local.invitation.pending", "Votre invitation n’est pas encore active. Réessayez dans une minute.")
+                                                      : Outcome.refusal("local.invitation.none", "Aucune invitation n’est prête pour ce vélo. Réessayez."))
+        }
+        guard let subscriptionId else { return (missing, nil) }
         let outcome = try await Writes.release(auth, subscriptionId: subscriptionId, stationNumber: stationNumber, standNumber: standNumber, bikeNumber: bikeNumber, http: try await http(identity))
         if outcome.httpStatus == 0 { return (outcome, nil) }
         await client.pause(2)
-        async let ongoing = try? RawTrip.list(try await read("\(account)/trips/ongoing", identity, accept: "application/vnd.trip.v6+json"))
+        async let ongoing = try? rawTrips(account, identity, "trips/ongoing")
         async let stations = stationsByNumber()
         let (trips, byNumber) = await (ongoing, stations)
         return (outcome, trips?.map { normalizeTrip($0, stations: byNumber) })
@@ -72,7 +113,7 @@ extension VelovAPI {
             await client.pause(wait)
             if Task.isCancelled { return nil }
             do {
-                let trips = try RawTrip.list(try await read("\(account)/trips/ongoing", identity, accept: "application/vnd.trip.v6+json"))
+                let trips = try await rawTrips(account, identity, "trips/ongoing")
                 if let trip = trips.first(where: { $0.bikeNumber == Double(bikeNumber) }) { return normalizeTrip(trip, stations: await stationsByNumber()) }
             } catch let error as VelovError where error.code == .expired { throw error } catch {}
         }
@@ -115,7 +156,7 @@ extension VelovAPI {
         return AutoRenewalResult(outcome: outcome, autoRenewal: after.autoRenewal, autoRenewalAllowed: after.allowed, verified: true)
     }
 
-    public func requestExtraTime(_ identity: Identity, stationNumber: Int) async throws -> Outcome {
+    public func requestExtraTime(_ identity: Identity, stationNumber: Int, tripId: String? = nil) async throws -> Outcome {
         let auth = try await writer(identity)
         let account = "/accounts/\(auth.accountId)"
         let renting: [String] = try await beforeSending {
@@ -129,7 +170,9 @@ extension VelovAPI {
                 }
                 if ongoing { renting.append(id) }
             }
-            return renting
+            guard renting.count > 1, let tripId else { return renting }
+            let ride = try await rawTrips(account, identity, "trips/ongoing").first { $0.id == tripId }
+            return renting.filter { $0 == ride?.subscriptionId }
         }
         guard renting.count == 1 else {
             return .refusal("local.via.trip", renting.isEmpty ? "Vous n’avez aucun trajet en cours."

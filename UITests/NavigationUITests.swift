@@ -475,16 +475,16 @@ final class NavigationUITests: XCTestCase {
         XCTAssertTrue(visible(app, "Minutes à vélo"), "the figures stay on screen")
     }
 
-    func testANewPriceIsAskedBeforeAnInviteCodeIsPaidAgain() {
+    func testANewPriceIsAskedBeforeAnInvitationIsPaidAgain() {
         let app = launch("inviteRepriced")
         let price = { (points: Int) in NSPredicate(format: "label BEGINSWITH %@", "\(points) points sont débités") }
-        tap(app, "Obtenir un code", scroll: true)
+        tap(app, "Obtenir une invitation", scroll: true)
         XCTAssertTrue(visible(app, price(50)))
         tap(app, "Confirmer")
         XCTAssertTrue(app.buttons["Vérifier mes points"].waitForExistence(timeout: 10), "the first request is uncertain")
         tap(app, "Fermer")
         sleep(2)
-        tap(app, "Obtenir un code", scroll: true)
+        tap(app, "Obtenir une invitation", scroll: true)
         XCTAssertTrue(visible(app, price(50)), "the pending request keeps its own price")
         tap(app, "Vérifier mes points")
         tap(app, "Je n’ai pas été débité, réessayer")

@@ -8,7 +8,7 @@ public final class VelovAPI: Sendable {
     private let stationBikesMemo = Memo<[Bike]>(ttl: 15)
     private let accountIds = Memo<String>(ttl: 10 * 60)
     private let offers = Memo<[JSON]>(ttl: 10 * 60)
-    private let rules = Memo<[JSON]>(ttl: 10 * 60)
+    let rules = Memo<[JSON]>(ttl: 10 * 60)
     let statsMemo = Memo<Stats>(ttl: { statsTTL($0) })
 
     public init(transport: HTTPTransport, writes: HTTPTransport? = nil,
@@ -185,7 +185,7 @@ private func titleOf(_ subscription: JSON, period: JSON?, offers: [JSON]) -> Str
 }
 
 private func currentSubscription(_ list: [JSON]) -> JSON? {
-    list.first { $0["isLocked"]?.bool != true && ($0["periods"]?.array?.isEmpty == false) }
+    invitationsLast(list.filter(hasPeriods))
 }
 
 func receiptsOf(_ subscriptions: [JSON], offers: [JSON]) -> [Receipt] {

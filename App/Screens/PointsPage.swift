@@ -81,8 +81,8 @@ struct PointsSkeleton: View {
             SettingRow(label: "Utilisation automatique", value: "Activée", help: autoSpendHelp) { ConfirmToggle(label: "Utilisation automatique", on: true) {} }.skeleton()
             VStack(alignment: .leading, spacing: Space.label) {
                 Text("Inviter un ami").typo(.caps(.label))
-                Text("Échangez vos points contre un code à offrir à un ami.").typo(.body(.small))
-                PillButton(variant: .secondary, action: {}) { ButtonIcon(.ticket); Text("Obtenir un code") }.padding(.top, Space.label)
+                Text("Échangez vos points contre un second vélo pendant votre trajet.").typo(.body(.small))
+                PillButton(variant: .secondary, action: {}) { ButtonIcon(.ticket); Text("Obtenir une invitation") }.padding(.top, Space.label)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .card(.mist)

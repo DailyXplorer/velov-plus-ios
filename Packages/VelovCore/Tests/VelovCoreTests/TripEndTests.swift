@@ -540,6 +540,10 @@ final class TripEndTests: XCTestCase {
         XCTAssertNil(riding.latest)
         XCTAssertFalse(riding.historyRead)
         XCTAssertFalse(server.calls.contains { $0.url.contains("status=FINISHED") })
+        let asked = try await api.tripCheck(identity, history: true)
+        XCTAssertEqual(asked.ongoing?.map(\.id), ["t-9"])
+        XCTAssertEqual(asked.recent.map(\.id), ["t-8", "t-9"], "a check of a second unlock reads the history even while a ride goes on")
+        XCTAssertTrue(asked.historyRead)
         ongoingTrips.value = []
         let docked = try await api.tripCheck(identity)
         XCTAssertEqual(docked.ongoing, [])

@@ -107,17 +107,17 @@ public final class VelovAPI: Sendable {
 
     static let pastTrips = "status=FINISHED&status=ERROR&status=REVERSED"
 
-    public func tripCheck(_ identity: Identity) async throws -> TripCheck {
+    public func tripCheck(_ identity: Identity, history: Bool = false) async throws -> TripCheck {
         let account = "/accounts/\(try await accountId(identity))"
         let trips = { [self] (path: String) in try RawTrip.list(try await read("\(account)/\(path)", identity, accept: "application/vnd.trip.v6+json")) }
         let ongoing: [RawTrip]?
         do { ongoing = try await trips("trips/ongoing") } catch let error as VelovError where error.code == .expired { throw error } catch { ongoing = nil }
-        if let ongoing, ongoing.isEmpty {
-            async let history = try? trips("trips?\(Self.pastTrips)")
+        if let ongoing, history || ongoing.isEmpty {
+            async let past = try? trips("trips?\(Self.pastTrips)")
             async let stations = stationsByNumber()
-            let (finished, byNumber) = await (history, stations)
+            let (finished, byNumber) = await (past, stations)
             let recent = (finished ?? []).map { normalizeTrip($0, stations: byNumber) }
-            return TripCheck(ongoing: [], latest: latestFinished(recent), recent: recent, historyRead: finished != nil)
+            return TripCheck(ongoing: ongoing.map { normalizeTrip($0, stations: byNumber) }, latest: latestFinished(recent), recent: recent, historyRead: finished != nil)
         }
         let byNumber = ongoing == nil ? [:] : await stationsByNumber()
         return TripCheck(ongoing: ongoing?.map { normalizeTrip($0, stations: byNumber) }, latest: nil, historyRead: false)

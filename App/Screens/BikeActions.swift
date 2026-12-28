@@ -277,7 +277,7 @@ struct BikeActionSheet: View {
                         let answer = try await model.service.unlock(stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber, second: extra)
                         if answer.outcome.ok {
                             let service = model.service
-                            departure = await VelovCore.departure(ongoing: answer.ongoing, bike: place.bikeNumber, sentAt: sentAt) { try await service.tripCheck() }
+                            departure = await VelovCore.departure(ongoing: answer.ongoing, bike: place.bikeNumber, sentAt: sentAt) { try await service.tripCheck(history: true) }
                         }
                         return answer.outcome
                     }
@@ -335,9 +335,9 @@ struct BikeActionSheet: View {
                 try await TechnicalJournal.$operation.withValue(key) {
                     switch action {
                     case .book:
-                        return try await bookingCheck(model.service.bookings(), bike: place.bikeNumber, sentAt: held.sentAt ?? held.at, now: Date()) { try await model.service.tripCheck() }
+                        return try await bookingCheck(model.service.bookings(), bike: place.bikeNumber, sentAt: held.sentAt ?? held.at, now: Date()) { try await model.service.tripCheck(history: true) }
                     case .unlock:
-                        let answer = try await model.service.tripCheck()
+                        let answer = try await model.service.tripCheck(history: true)
                         trip = answer.ongoing?.first { $0.bikeNumber == place.bikeNumber }
                         over = finishedRide(answer, bike: place.bikeNumber, sentAt: held.sentAt ?? held.at)
                         let bookings = bookingId == nil ? nil : try? await model.service.bookings()

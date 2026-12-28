@@ -275,7 +275,7 @@ struct SampleService: VelovService {
         try? await Task.sleep(for: .seconds(2))
         return SampleData.ride(startedAt: Date())
     }
-    func tripCheck() async throws -> TripCheck {
+    func tripCheck(history: Bool) async throws -> TripCheck {
         account()
         if screen == .unlockClosed, let sentAt = Self.calls.date(.unlock) {
             var ended = SampleData.ride(startedAt: sentAt.addingTimeInterval(3))

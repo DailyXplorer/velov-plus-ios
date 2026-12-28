@@ -140,7 +140,7 @@ final class AppModel {
     @ObservationIgnored let statsCache = StatsScreenCache()
     @ObservationIgnored private lazy var dockWatch: DockWatch = DockWatch(
         check: { [unowned self] in
-            guard let result = await session.load({ try await service.tripCheck() }) else { throw CancellationError() }
+            guard let result = await session.load({ try await service.tripCheck(history: false) }) else { throw CancellationError() }
             switch result {
             case .success(let answer):
                 if outdated(answer.ongoing) { Task { await loadDashboard() } } else { rides.observed(answer.ongoing, latest: answer.latest) }

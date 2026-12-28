@@ -21,7 +21,7 @@ protocol VelovService: Sendable {
     func invitation() async throws -> InvitationStatus
     func spendInvitation(code: String) async throws -> InvitationResult
     func watchUnlock(bikeNumber: Int) async throws -> Trip?
-    func tripCheck() async throws -> TripCheck
+    func tripCheck(history: Bool) async throws -> TripCheck
     func rate(tripId: String, bikeNumber: Int, vote: RateVote) async throws -> Outcome
     func setAutoSpend(_ value: Bool) async throws -> (outcome: Outcome, autoSpend: Bool?)
     func setFavorite(station: Int, on: Bool) async throws -> Outcome
@@ -69,7 +69,7 @@ final class LiveService: VelovService {
     func invitation() async throws -> InvitationStatus { try await api.invitation(try await identity()) }
     func spendInvitation(code: String) async throws -> InvitationResult { try await api.spendInvitation(try await writer(), code: code) }
     func watchUnlock(bikeNumber: Int) async throws -> Trip? { try await api.watchUnlock(try await identity(), bikeNumber: bikeNumber) }
-    func tripCheck() async throws -> TripCheck { try await api.tripCheck(try await identity()) }
+    func tripCheck(history: Bool) async throws -> TripCheck { try await api.tripCheck(try await identity(), history: history) }
     func rate(tripId: String, bikeNumber: Int, vote: RateVote) async throws -> Outcome {
         try await api.rate(try await writer(), tripId: tripId, bikeNumber: bikeNumber, vote: vote)
     }

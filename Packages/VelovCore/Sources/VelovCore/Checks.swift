@@ -59,7 +59,7 @@ public func unlockCheck(_ check: TripCheck, bike: Int, since: Date, sentAt: Date
     let sentAt = min(sentAt ?? since, since)
     if finishedRide(check, bike: bike, sentAt: sentAt) != nil { return .applied }
     let doubtful = check.recent.contains { riddenSince($0, bike: bike, sentAt: sentAt) || riddenSince($0, bike: nil, sentAt: sentAt) }
-    guard ongoing.isEmpty, check.historyRead, !doubtful, now.timeIntervalSince(since) >= Reconcile.dockWindow else { return .unknown }
+    guard ongoing.allSatisfy({ $0.bikeNumber != nil }), check.historyRead, !doubtful, now.timeIntervalSince(since) >= Reconcile.dockWindow else { return .unknown }
     if let booking, !(bookings ?? []).contains(where: { $0.id == booking }) { return .unknown }
     return .unchanged
 }

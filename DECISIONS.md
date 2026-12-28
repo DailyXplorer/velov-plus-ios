@@ -82,6 +82,7 @@ Chaque onglet est créé à sa première visite puis gardé en vie, masqué quan
 - L’app garde l’identité du site (rouge, titres et nombres en Velov Glyphic, texte en DM Sans, pastilles, cartes, filet de 1 pt) et adopte les comportements d’iOS : vraie navigation avec retour en haut à gauche et glissement retour (bloqué seulement pendant l’envoi d’une écriture), feuilles et menus natifs, retours haptiques, zones de toucher d’au moins 44 pt, une seule échelle d’espacement régulière et aérée.
 - L’icône de l’app est « Vélo’v+ » en Faculty Glyphic blanc sur fond rouge, dessinée par `scripts/make-icon.swift`.
 - DM Sans n’a pas l’espace fine insécable U+202F : dans un texte en DM Sans, le séparateur de milliers est U+00A0 ; U+202F ne sert qu’en Velov Glyphic.
+- L’app s’ouvre sur la carte des Stations (`Page.start`), avec ou sans compte, et y revient après une déconnexion : on l’ouvre le plus souvent pour trouver un vélo. L’ordre des onglets ne change pas.
 - Ne jamais ajouter de sixième onglet à la barre flottante, trop serrée. Une page secondaire s’ouvre depuis un bouton en haut de l’onglet lié, en page plein écran poussée, avec le contenu du site (Swift Charts, rouge, noir et gris brume seulement). Dans les statistiques, le rouge est gardé pour les données : les cartes de chiffres sont en gris brume.
 
 ### Surfaces flottantes

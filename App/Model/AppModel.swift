@@ -6,6 +6,8 @@ enum Page: String, CaseIterable, Identifiable {
     case overview, trips, points, stations, account
     var id: String { rawValue }
 
+    static let start = Page.stations
+
     var title: String {
         switch self {
         case .overview: "Vue d’ensemble"
@@ -102,7 +104,7 @@ final class AppModel {
     let service: VelovService
     let snapshot: SnapshotScreen?
     var phase: Phase = .launching
-    var page: Page = .overview
+    var page = Page.start
     var stations: Resource<StationData> = .loading
     var bookings: [Booking] = []
     var stationsPending = false
@@ -170,7 +172,8 @@ final class AppModel {
              .contactUncertain?: page = .account
         case .tripDisputed?, .ongoingTrips?, .tripsFailure?, .tripsUnknown?: page = .trips
         case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .favoriteSlow?, .accountSlow?, .stationEmptied?, .stationsLate?, .bookingUsed?, .unlockRefuted?, .locationSlow?, .favoriteExpired?: page = .stations
-        default: break
+        case nil: break
+        default: page = .overview
         }
         paths = Self.snapshotPaths(snapshot)
         if snapshot == .logoutDialog { sheet = .logout }
@@ -250,7 +253,7 @@ final class AppModel {
         guestStore.remember(false)
         sheet = nil
         paths = [:]
-        page = .overview
+        page = .start
         phase = .signedOut(nil)
     }
 
@@ -570,7 +573,7 @@ final class AppModel {
         activities.endAll()
         rides.endAll()
         operations.use(account: nil)
-        page = .overview
+        page = .start
         phase = .signedOut(notice)
     }
 }

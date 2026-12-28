@@ -77,7 +77,7 @@ public func searchStations(_ stations: [Station], _ query: String) -> [Station] 
 }
 
 public func locateMessage(failure: String?, supplied: Bool) -> String? {
-    failure ?? (supplied ? nil : "Aucune station ouverte ne correspond à ce filtre.")
+    failure ?? (supplied ? nil : Messages.noneOpen)
 }
 
 public struct RankedStations: Equatable, Sendable {

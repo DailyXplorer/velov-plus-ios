@@ -162,7 +162,7 @@ struct StationsPage: View {
                         .ringed(RoundedRectangle(cornerRadius: floatingRadius, style: .continuous))
                 }
                 if !query.isEmpty, !rankedQuery.isEmpty, model.stations.value != nil { results.padding(.bottom, clearance) }
-                if query.isEmpty, filter != .all, rankedFilter == filter, filtered.isEmpty, model.stations.value != nil { emptyFilter }
+                if query.isEmpty, filter != .all, rankedFilter == filter, !filtered.contains(where: \.open), model.stations.value != nil { emptyFilter }
             }
             .padding(.horizontal, Layout.margin)
             .padding(.top, Space.cards)
@@ -186,7 +186,7 @@ struct StationsPage: View {
     }
 
     private var emptyFilter: some View {
-        let message = Text("Aucune station ne correspond à ce filtre.").typo(.body(.small)).foregroundStyle(Palette.ink)
+        let message = Text(Messages.noneOpen).typo(.body(.small)).foregroundStyle(Palette.ink)
         let link = TextLink(title: "Toutes les stations") { filter = .all }.fixedSize()
         return ViewThatFits(in: .horizontal) {
             HStack(spacing: Space.cards) {

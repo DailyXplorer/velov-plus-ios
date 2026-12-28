@@ -18,12 +18,13 @@ struct TripsPage: View {
     var body: some View {
         if let all = data.trips {
             let trips = all.filter { filter == .all || $0.bikeType.rawValue == filter.rawValue }
+            let counted = countedTrips(trips).count
             VStack(alignment: .leading, spacing: 0) {
                 StatsLink().padding(.bottom, Space.cards)
                 TripsFilterLine {
                     SelectField(label: "Type de vélo", hideLabel: true, value: $filter, options: tripFilters)
                 } count: {
-                    Text(verbatim: "\(formatNumber(trips.count)) trajet\(trips.count > 1 ? "s" : "")")
+                    Text(verbatim: "\(formatNumber(counted)) trajet\(counted > 1 ? "s" : "")")
                 }
                 .zIndex(1)
                 .onChange(of: filter) { limit = 10 }

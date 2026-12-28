@@ -71,11 +71,13 @@ struct ProfilePage: View {
             draft = draft.flatMap { draft in old.map { draft.rebased(from: $0, to: new) } } ?? draft ?? ProfileDraft(new)
         }
         .sheet(item: $review, onDismiss: { if saved { dismiss() } }) { review in
-            WriteDialog(title: "Enregistrer les modifications\u{a0}?", key: OperationKey.profile, intent: profileIntent(review.body), run: {
+            WriteDialog(title: "Enregistrer les modifications\u{a0}?", key: OperationKey.profile, intent: profile.map { profileIntent(review.body, before: $0) } ?? [:], run: {
                 await attempt { try await model.service.updateProfile(review.body) }
             }, check: { intent in
-                profileCheck(intent, after: try await model.service.dashboard().profile)
-            }, done: { done($0 == profileIntent(review.body)) })
+                let check = profileCheck(intent, after: try await model.service.dashboard().profile)
+                if check == .different { Task { await model.loadDashboard() } }
+                return check
+            }, done: { done(isProfileChange($0, review.body)) })
         }
     }
 

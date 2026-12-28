@@ -48,6 +48,7 @@ public enum Messages {
     public static let unsaved = "Ce téléphone ne peut pas suivre cette action. Rien n’a été envoyé."
     public static let lost = "L’app a été fermée avant la réponse. L’action a peut-être abouti."
     public static let notApplied = "Vélo’v n’a rien enregistré. Vous pouvez réessayer."
+    public static let profileDiffers = "Vélo’v affiche des coordonnées différentes de celles envoyées. Vérifiez-les avant de recommencer."
     public static let bookingLapsed = "Ce vélo n’est plus réservé, mais \(Rules.bookingPoints) points ont peut-être été débités. Vous pouvez réessayer."
     public static let ratingUnconfirmed = "Vélo’v ne répond pas. La note a peut-être été enregistrée."
     public static let ratingUncertain = "Vélo’v n’a pas confirmé la note. Elle a peut-être été enregistrée."

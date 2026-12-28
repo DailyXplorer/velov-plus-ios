@@ -467,7 +467,7 @@ final class TripEndTests: XCTestCase {
             if url.hasSuffix("/client_tokens") { return .json(["accessToken": "app"]) }
             if url.hasSuffix("/accounts/person%40example.com/id") { return .json(accountId) }
             if url.hasSuffix("/trips/ongoing") { return .json(ongoingTrips.value) }
-            if url.hasSuffix("/trips?status=FINISHED") {
+            if url.hasSuffix("/trips?status=FINISHED&status=ERROR&status=REVERSED") {
                 return .json([["id": "t-8", "status": "FINISHED", "startDateTime": "2026-10-29T09:00:00", "endDateTime": "2026-10-29T09:20:00"],
                               ["id": "t-9", "status": "FINISHED", "startDateTime": "2026-10-29T10:00:00", "endDateTime": "2026-10-29T10:12:00"]])
             }

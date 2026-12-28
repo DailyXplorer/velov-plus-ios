@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-public enum Check: Equatable, Sendable { case applied, unchanged, lapsed, unknown }
+public enum Check: Equatable, Sendable { case applied, unchanged, different, lapsed, unknown }
 
 public enum Settled: Equatable, Sendable {
     case done
@@ -30,7 +30,11 @@ public func settle(_ outcome: Outcome, at: Date, now: () -> Date = Date.init, ch
         var refused = outcome
         refused.message = Messages.notApplied
         return .refused(refused)
-    case .unchanged, .unknown: return .uncertain(outcome)
+    case .different where now().timeIntervalSince(at) >= Reconcile.historyLag:
+        var refused = outcome
+        refused.message = Messages.profileDiffers
+        return .refused(refused)
+    case .unchanged, .different, .unknown: return .uncertain(outcome)
     }
 }
 
@@ -44,12 +48,17 @@ public func riddenSince(_ trip: Trip, bike: Int?, sentAt: Date) -> Bool {
     return trip.endedAt.map { $0 >= sentAt } ?? true
 }
 
+public func finishedRide(_ check: TripCheck, bike: Int, sentAt: Date) -> Trip? {
+    check.recent.first { riddenSince($0, bike: bike, sentAt: sentAt) && ($0.endedAt != nil || $0.status != "ERROR") }
+}
+
 public func unlockCheck(_ check: TripCheck, bike: Int, since: Date, sentAt: Date? = nil, now: Date, booking: String? = nil, bookings: [Booking]? = nil) -> Check {
     guard let ongoing = check.ongoing else { return .unknown }
     if ongoing.contains(where: { $0.bikeNumber == bike }) { return .applied }
     let sentAt = min(sentAt ?? since, since)
-    if check.recent.contains(where: { riddenSince($0, bike: bike, sentAt: sentAt) }) { return .applied }
-    guard ongoing.isEmpty, check.historyRead, !check.recent.contains(where: { riddenSince($0, bike: nil, sentAt: sentAt) }), now.timeIntervalSince(since) >= Reconcile.dockWindow else { return .unknown }
+    if finishedRide(check, bike: bike, sentAt: sentAt) != nil { return .applied }
+    let doubtful = check.recent.contains { riddenSince($0, bike: bike, sentAt: sentAt) || riddenSince($0, bike: nil, sentAt: sentAt) }
+    guard ongoing.isEmpty, check.historyRead, !doubtful, now.timeIntervalSince(since) >= Reconcile.dockWindow else { return .unknown }
     if let booking, !(bookings ?? []).contains(where: { $0.id == booking }) { return .unknown }
     return .unchanged
 }
@@ -58,6 +67,13 @@ public func bookingCheck(_ bookings: [Booking], bike: Int, sentAt: Date, now: Da
     if bookings.contains(where: { $0.bikeNumber == bike }) { return .applied }
     if bookings.contains(where: { $0.bikeNumber == nil }) { return .unknown }
     return now.timeIntervalSince(sentAt) >= TimeInterval(Rules.bookingMinutes * 60) ? .lapsed : .unchanged
+}
+
+public func bookingCheck(_ bookings: [Booking], bike: Int, sentAt: Date, now: Date, trips: () async throws -> TripCheck) async throws -> Check {
+    let check = bookingCheck(bookings, bike: bike, sentAt: sentAt, now: now)
+    guard check == .unchanged else { return check }
+    let ridden = unlockCheck(try await trips(), bike: bike, since: sentAt, now: now)
+    return ridden == .applied ? .lapsed : ridden
 }
 
 public func compare<T: Equatable>(_ actual: T?, _ wanted: T) -> Check {
@@ -112,8 +128,13 @@ private func hashedIntent(_ values: [[String]?]) -> [String: String] {
     ["fields": values.map { $0 == nil ? "0" : "1" }.joined(), "digest": digest(values)]
 }
 
-public func profileIntent(_ body: ProfileBody) -> [String: String] {
-    hashedIntent(wanted(body))
+public func profileIntent(_ body: ProfileBody, before: Profile) -> [String: String] {
+    let wanted = wanted(body)
+    return hashedIntent(wanted).merging(["before": digest(fields(before, wanted.map { $0 != nil }))]) { $1 }
+}
+
+public func isProfileChange(_ intent: [String: String], _ body: ProfileBody) -> Bool {
+    hashedIntent(wanted(body)).allSatisfy { intent[$0.key] == $0.value }
 }
 
 func scrubbedIntent(_ meta: [String: String]) -> [String: String] {
@@ -126,7 +147,9 @@ func scrubbedIntent(_ meta: [String: String]) -> [String: String] {
 
 public func profileCheck(_ intent: [String: String], after: Profile) -> Check {
     guard let mask = intent["fields"], let expected = intent["digest"] else { return .unchanged }
-    return digest(fields(after, mask.map { $0 == "1" })) == expected ? .applied : .unchanged
+    let actual = digest(fields(after, mask.map { $0 == "1" }))
+    if actual == expected { return .applied }
+    return actual == intent["before"] ?? actual ? .unchanged : .different
 }
 
 public enum DebitCheck: Equatable, Sendable { case debited, notDebited, unknown }

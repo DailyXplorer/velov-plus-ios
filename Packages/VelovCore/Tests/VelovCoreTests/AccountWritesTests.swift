@@ -13,7 +13,8 @@ final class AccountWritesTests: XCTestCase {
     }
 
     func testAProfileChangeIsAPatchOfTheAccountWithOnlyTheChangedFieldsInTheAppsOrder() async throws {
-        let server = MockServer { _, _ in .json([:]) }
+        let auth = auth
+        let server = MockServer { _, _ in .json(["id": auth.accountId]) }
         let body = ProfileBody(address: ProfileAddress(name: " 1 rue Exemple ", complement: ""), country: "FR", phoneNumber: "+33600000000")
         let outcome = try await Writes.setProfile(auth, body, http: server.transport)
         XCTAssertTrue(outcome.ok)
@@ -109,6 +110,27 @@ final class AccountWritesTests: XCTestCase {
         }
     }
 
+    func testAnAnswerThatDoesNotConfirmTheChangeStaysUncertainAndIsSentOnce() async throws {
+        let auth = auth
+        let writes: [(String, (HTTPTransport) async throws -> Outcome, Reply, [Reply])] = [
+            ("favourite added", { try await Writes.setFavorite(auth, station: 2002, on: true, http: $0) }, .status(200, body: "2002"), [.status(200, body: "2003"), .json([:]), .json(["error": "maintenance"])]),
+            ("favourite removed", { try await Writes.setFavorite(auth, station: 2002, on: false, http: $0) }, .status(204), [.status(200, body: "2002"), .json([:])]),
+            ("profile", { try await Writes.setProfile(auth, ProfileBody(city: "Lyon"), http: $0) }, .json(["id": auth.accountId]), [.json([:]), .json(["id": "acc-2"])]),
+            ("autoSpend", { try await Writes.setAutoSpend(auth, true, http: $0).outcome }, .json(["autoSpend": true]), [.json([:]), .json(["autoSpend": false])]),
+            ("renewal", { try await Writes.setAutoRenewal(auth, subscriptionId: "sub-1", autoRenewal: true, http: $0) }, .json([Guesses.autoRenewalField: true]), [.json([Guesses.autoRenewalField: false])])
+        ]
+        for (name, send, confirmed, others) in writes {
+            let done = try await send(MockServer { _, _ in confirmed }.transport)
+            XCTAssertTrue(done.ok, name)
+            for reply in others {
+                let server = MockServer { _, _ in reply }
+                let outcome = try await send(server.transport)
+                XCTAssertEqual([outcome.ok, outcome.isUncertain], [false, true], "\(name) \(reply)")
+                XCTAssertEqual(server.calls.count, 1, name)
+            }
+        }
+    }
+
     func testTheWritesVelovAnswersEmptyOrWithDataStillSucceed() async throws {
         for reply in [Reply.status(204), .status(200)] {
             let favourite = try await Writes.setFavorite(auth, station: 2002, on: true, http: MockServer { _, _ in reply }.transport)
@@ -116,7 +138,8 @@ final class AccountWritesTests: XCTestCase {
             let contact = try await Writes.contactMail(auth, ContactBody(complaintType: "TRIP", message: "Bonjour"), http: MockServer { _, _ in reply }.transport)
             XCTAssertEqual([favourite.ok, renewal.ok, contact.ok], [true, true, true], "\(reply)")
         }
-        let profile = try await Writes.setProfile(auth, ProfileBody(city: "Lyon"), http: MockServer { _, _ in .json([:]) }.transport)
+        let accountId = auth.accountId
+        let profile = try await Writes.setProfile(auth, ProfileBody(city: "Lyon"), http: MockServer { _, _ in .json(["id": accountId]) }.transport)
         XCTAssertTrue(profile.ok)
         let pdf = Data("%PDF-1.4 receipt".utf8).base64EncodedString()
         let receipt = try await Writes.receipt(auth, subscriptionId: "sub-1", periodId: "p-1",

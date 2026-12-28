@@ -134,7 +134,7 @@ final class WritesTests: XCTestCase {
             XCTAssertTrue(outcome.isUncertain)
             XCTAssertNil(booking)
             XCTAssertEqual(server.calls.count, 1)
-            XCTAssertEqual(outcome.message, "Vélo’v ne répond pas. Le vélo est peut-être réservé.")
+            XCTAssertEqual(outcome.message, "Vélo’v n’a pas confirmé la réservation. Le vélo est peut-être réservé.")
         }
     }
 
@@ -167,8 +167,10 @@ final class WritesTests: XCTestCase {
         XCTAssertEqual(refused.message, "Vélo’v a refusé cette note.")
     }
 
-    func testARatingIsDoneOnlyOnAnEmptyOrJSONAnswer() async throws {
-        for (reply, done) in [(Reply.status(204), true), (.status(200, body: "{}"), true), (.status(200, body: "<html>Maintenance</html>"), false)] {
+    func testARatingIsDoneOnlyOnAnEmptyAnswerOrTheEchoOfTheVote() async throws {
+        let echo = { (bike: Int, recommended: Bool, rating: Any) in Reply.json(["bikeId": bike, "recommended": recommended, "contract": "lyon", "rating": rating]) }
+        for (reply, done) in [(Reply.status(204), true), (echo(20449, true, NSNull()), true), (.status(200, body: "{}"), false),
+                              (echo(20450, true, NSNull()), false), (echo(20449, false, NSNull()), false), (echo(20449, true, 30), false), (.status(200, body: "<html>Maintenance</html>"), false)] {
             let outcome = try await Writes.rate(auth, tripId: "trip-1", bikeNumber: 20449, vote: .recommend, http: MockServer { _, _ in reply }.transport)
             XCTAssertEqual(outcome.ok, done, "\(reply)")
             XCTAssertEqual(outcome.isUncertain, !done, "\(reply)")

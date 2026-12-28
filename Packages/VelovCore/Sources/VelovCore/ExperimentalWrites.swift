@@ -9,7 +9,7 @@ extension Writes {
     public static func setAutoRenewal(_ auth: WriteAuth, subscriptionId: String, autoRenewal: Bool, http: HTTPTransport) async throws -> Outcome {
         try await accountCall(URL(string: "\(accountURL(auth.accountId))/subscriptions/\(pathSegment(subscriptionId))")!, method: "PATCH",
                               headers: ["Content-Type": Guesses.subscriptionMediaType], body: orderedJSON([(Guesses.autoRenewalField, autoRenewal)]), auth: auth,
-                              failed: "Vélo’v n’a pas enregistré le renouvellement automatique.", http: http).outcome
+                              failed: "Vélo’v n’a pas enregistré le renouvellement automatique.", http: http) { $0[Guesses.autoRenewalField]?.bool ?? autoRenewal == autoRenewal }.outcome
     }
 
     public static func via(_ auth: WriteAuth, subscriptionId: String, station: ViaStation, http: HTTPTransport) async throws -> Outcome {
@@ -27,7 +27,7 @@ extension Writes {
         let state = value?.string ?? value?[Guesses.viaStateField]?.string
         outcome.ok = state == Guesses.viaSuccessState
         outcome.transactionState = state
-        outcome.message = outcome.ok ? nil : outcome.isUncertain ? Messages.viaNoAnswer : failed
+        outcome.message = outcome.ok ? nil : outcome.isUncertain ? Messages.viaUnconfirmed : failed
         return outcome
     }
 

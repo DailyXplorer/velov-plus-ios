@@ -73,8 +73,9 @@ public enum Writes {
             outcome.detail = networkLine(error)
             return ratingOutcome(outcome)
         }
-        if response.ok, response.readable { return Outcome(ok: true, httpStatus: response.status) }
         let reply = ErrorReply(response)
+        let echoed = reply.value.map { $0["bikeId"]?.int == bikeNumber && $0["recommended"]?.bool == vote.recommended && $0["rating"]?.int == vote.rating } ?? response.body.isEmpty
+        if response.ok, echoed { return Outcome(ok: true, httpStatus: response.status) }
         return ratingOutcome(Outcome(ok: false, httpStatus: response.status, code: reply.code, detail: reply.detail))
     }
 
@@ -114,13 +115,13 @@ public enum Writes {
             return (outcome, booking)
         }
         outcome.ok = false
-        outcome.message = Messages.bookingNoAnswer
+        outcome.message = Messages.bookingUnconfirmed
         outcome.detail = reply.detail ?? (response.body.isEmpty ? "Réponse vide" : String(response.text.prefix(160)))
         return (outcome, nil)
     }
 
     static func accountCall(_ url: URL, method: String, headers: [String: String], body: Data?, auth: WriteAuth, failed: String,
-                            unsure: String = Messages.changeNoAnswer, http: HTTPTransport) async throws -> (outcome: Outcome, value: JSON?) {
+                            unsure: String = Messages.changeNoAnswer, http: HTTPTransport, proves: (JSON) -> Bool = { _ in true }) async throws -> (outcome: Outcome, value: JSON?) {
         let response: HTTPResponse
         do {
             var all = headers
@@ -133,28 +134,21 @@ public enum Writes {
             return (outcome, nil)
         }
         let reply = ErrorReply(response)
-        let outcome = accountOutcome(httpStatus: response.status, readable: response.readable, code: reply.code, detail: reply.detail, failed: failed, unsure: unsure)
+        let outcome = accountOutcome(httpStatus: response.status, readable: reply.value.map(proves) ?? response.body.isEmpty, code: reply.code, detail: reply.detail, failed: failed, unsure: unsure)
         return (outcome, outcome.ok ? reply.value : nil)
     }
 
     public static func setAutoSpend(_ auth: WriteAuth, _ autoSpend: Bool, http: HTTPTransport) async throws -> (outcome: Outcome, autoSpend: Bool?) {
-        let (answer, value) = try await accountCall(URL(string: "\(accountURL(auth.accountId))/rewards")!, method: "PATCH",
+        let (outcome, _) = try await accountCall(URL(string: "\(accountURL(auth.accountId))/rewards")!, method: "PATCH",
                                                     headers: ["Content-Type": "application/vnd.rewards.v5+json"], body: orderedJSON([("autoSpend", autoSpend)]),
-                                                    auth: auth, failed: "Vélo’v n’a pas enregistré ce réglage.", http: http)
-        var outcome = answer
-        guard outcome.ok else { return (outcome, nil) }
-        if let echoed = value?["autoSpend"]?.bool, echoed != autoSpend {
-            outcome.ok = false
-            outcome.message = Messages.changeNoAnswer
-            return (outcome, nil)
-        }
-        return (outcome, autoSpend)
+                                                    auth: auth, failed: "Vélo’v n’a pas enregistré ce réglage.", http: http) { $0["autoSpend"]?.bool == autoSpend }
+        return (outcome, outcome.ok ? autoSpend : nil)
     }
 
     public static func setFavorite(_ auth: WriteAuth, station: Int, on: Bool, http: HTTPTransport) async throws -> Outcome {
         try await accountCall(URL(string: "\(accountURL(auth.accountId))/stationbookmarks/\(station)/")!, method: on ? "POST" : "DELETE",
                               headers: ["Accept": "application/vnd.account.v4+json"], body: nil, auth: auth,
-                              failed: on ? "Vélo’v n’a pas ajouté cette station aux favoris." : "Vélo’v n’a pas retiré cette station des favoris.", http: http).outcome
+                              failed: on ? "Vélo’v n’a pas ajouté cette station aux favoris." : "Vélo’v n’a pas retiré cette station des favoris.", http: http) { on && ($0.int == station || $0.string == String(station)) }.outcome
     }
 
     public static func receipt(_ auth: WriteAuth, subscriptionId: String, periodId: String, http: HTTPTransport) async throws -> (outcome: Outcome, filename: String?, pdf: Data?) {
@@ -178,7 +172,7 @@ public enum Writes {
         let pairs: [(String, Any?)] = [("firstName", body.firstName), ("lastName", body.lastName), ("country", body.country), ("zipCode", body.zipCode),
                                        ("city", body.city), ("phoneNumber", body.phoneNumber), ("address", address)]
         var outcome = try await accountCall(URL(string: accountURL(auth.accountId))!, method: "PATCH", headers: ["Content-Type": "application/vnd.account.v4+json"],
-                                            body: orderedJSON(pairs.filter { $0.1 != nil }), auth: auth, failed: "Vélo’v n’a pas enregistré ces coordonnées.", http: http).outcome
+                                            body: orderedJSON(pairs.filter { $0.1 != nil }), auth: auth, failed: "Vélo’v n’a pas enregistré ces coordonnées.", http: http) { $0["id"]?.string == auth.accountId }.outcome
         if body.firstName != nil || body.lastName != nil, (400..<500).contains(outcome.httpStatus), !outcome.isUncertain {
             outcome.message = "Vélo’v n’a pas accepté ce changement de nom."
         }

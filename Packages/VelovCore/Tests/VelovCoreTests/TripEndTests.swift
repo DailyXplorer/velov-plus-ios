@@ -23,7 +23,7 @@ final class TripEndTests: XCTestCase {
 
     func testARatingPostsTheStarsVoteOnceAndKeepsTheRawStatusOfARefusal() async throws {
         let auth = WriteAuth(accountId: "acc-1", token: "app", identity: "user")
-        let server = MockServer { _, _ in .status(200, body: "{}") }
+        let server = MockServer { _, _ in .json(["bikeId": 20449, "recommended": false, "contract": "lyon", "rating": 60]) }
         let ok = try await Writes.rate(auth, tripId: "trip-1", bikeNumber: 20449, vote: StarRating.vote(2), http: server.transport)
         XCTAssertTrue(ok.ok)
         XCTAssertEqual(server.calls.map(\.bodyText), [#"{"bikeId":20449,"recommended":false,"contract":"lyon","rating":60}"#])

@@ -34,10 +34,10 @@ public enum Intent {
     public static func wanted(_ meta: [String: String]) -> Bool? { meta["wanted"].flatMap(Bool.init) }
 }
 
-public func unlockCheck(_ check: TripCheck, bike: Int, since: Date, now: Date, booking: String? = nil, bookings: [Booking]? = nil) -> Check {
+public func unlockCheck(_ check: TripCheck, bike: Int, since: Date, sentAt: Date? = nil, now: Date, booking: String? = nil, bookings: [Booking]? = nil) -> Check {
     guard let ongoing = check.ongoing else { return .unknown }
     if ongoing.contains(where: { $0.bikeNumber == bike }) { return .applied }
-    if let latest = check.latest, latest.bikeNumber == bike, let start = latest.startedAt, start >= since.addingTimeInterval(-Reconcile.dockWindow) { return .applied }
+    if let latest = check.latest, latest.bikeNumber == bike, let start = latest.startedAt, start >= min(sentAt ?? since, since).addingTimeInterval(-Reconcile.dockWindow) { return .applied }
     guard ongoing.isEmpty, check.historyRead, now.timeIntervalSince(since) >= Reconcile.dockWindow else { return .unknown }
     if let booking, !(bookings ?? []).contains(where: { $0.id == booking }) { return .unknown }
     return .unchanged

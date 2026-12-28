@@ -269,7 +269,7 @@ struct BikeActionSheet: View {
                 try await TechnicalJournal.$operation.withValue(key) {
                     switch action {
                     case .book:
-                        return bookingCheck(try await model.service.bookings(), bike: place.bikeNumber)
+                        return bookingCheck(try await model.service.bookings(), bike: place.bikeNumber, sentAt: held.sentAt ?? held.at, now: Date())
                     case .unlock:
                         let answer = try await model.service.tripCheck()
                         trip = answer.ongoing?.first { $0.bikeNumber == place.bikeNumber }

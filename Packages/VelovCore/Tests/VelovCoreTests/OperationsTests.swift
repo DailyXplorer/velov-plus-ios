@@ -219,6 +219,14 @@ final class OperationsTests: XCTestCase {
         XCTAssertTrue(Outcome(ok: false, httpStatus: 0).isUncertain)
     }
 
+    func testABookingCheckedAfterFifteenMinutesNeverSaysNothingWasRecorded() async {
+        let at = date("2026-10-29T12:00:00")
+        let settled = await settle(lost, at: at, now: { at.addingTimeInterval(900) }) { .lapsed }
+        guard case .refused(let answer) = settled else { return XCTFail("expected a refusal, got \(settled)") }
+        XCTAssertEqual(answer.message, "Ce vélo n’est plus réservé, mais 10 points ont peut-être été débités. Vous pouvez réessayer.")
+        XCTAssertTrue(answer.allowsSameBike)
+    }
+
     func testAnUnlockIsNotProvedByARideThatEndedBeforeItNorHiddenByALaterOne() {
         let sent = date("2026-10-29T10:04:00"), late = sent.addingTimeInterval(600)
         let ride = { (id: String, bike: Int?, start: Double, end: Double) in
@@ -355,12 +363,15 @@ final class OperationsTests: XCTestCase {
         XCTAssertEqual(unlockCheck(older, bike: 7, since: since, now: late, booking: "bk-7", bookings: nil), .unknown)
 
         let booking = Booking(id: "bk", stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: 7, endsAt: nil, lat: nil, lon: nil)
-        XCTAssertEqual(bookingCheck([booking], bike: 7), .applied)
-        XCTAssertEqual(bookingCheck([booking], bike: 8), .unchanged)
+        XCTAssertEqual(bookingCheck([booking], bike: 7, sentAt: since, now: late), .applied)
+        XCTAssertEqual(bookingCheck([booking], bike: 8, sentAt: since, now: late), .unchanged)
         let anonymous = Booking(id: "bk-x", stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: nil, endsAt: nil, lat: nil, lon: nil)
-        XCTAssertEqual(bookingCheck([anonymous], bike: 8), .unknown, "a booking without a bike number may be ours")
-        XCTAssertEqual(bookingCheck([anonymous, booking], bike: 7), .applied)
-        XCTAssertEqual(bookingCheck([], bike: 7), .unchanged)
+        XCTAssertEqual(bookingCheck([anonymous], bike: 8, sentAt: since, now: late), .unknown, "a booking without a bike number may be ours")
+        XCTAssertEqual(bookingCheck([anonymous, booking], bike: 7, sentAt: since, now: late), .applied)
+        XCTAssertEqual(bookingCheck([], bike: 7, sentAt: since, now: late), .unchanged)
+        XCTAssertEqual(bookingCheck([], bike: 7, sentAt: since, now: since.addingTimeInterval(899)), .unchanged)
+        XCTAssertEqual(bookingCheck([], bike: 7, sentAt: since, now: since.addingTimeInterval(900)), .lapsed, "a booking made then has run out")
+        XCTAssertEqual(bookingCheck([anonymous], bike: 7, sentAt: since, now: since.addingTimeInterval(900)), .unknown)
     }
 
     func dashboard(autoSpend: Bool? = true, favorites: [Int] = [2002], renewal: Bool? = false, rated: Bool? = true, balance: Double? = 150, movements: [RewardMovement] = []) -> Dashboard {

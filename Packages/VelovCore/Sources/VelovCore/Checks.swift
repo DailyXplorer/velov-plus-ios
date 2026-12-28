@@ -1,7 +1,7 @@
 import CryptoKit
 import Foundation
 
-public enum Check: Equatable, Sendable { case applied, unchanged, unknown }
+public enum Check: Equatable, Sendable { case applied, unchanged, lapsed, unknown }
 
 public enum Settled: Equatable, Sendable {
     case done
@@ -22,6 +22,10 @@ public func settle(_ outcome: Outcome, at: Date, now: () -> Date = Date.init, ch
     let state = (try? await check()) ?? .unknown
     switch state {
     case .applied: return .done
+    case .lapsed:
+        var refused = outcome
+        refused.message = Messages.bookingLapsed
+        return .refused(refused)
     case .unchanged where now().timeIntervalSince(at) >= Reconcile.historyLag:
         var refused = outcome
         refused.message = Messages.notApplied
@@ -50,9 +54,10 @@ public func unlockCheck(_ check: TripCheck, bike: Int, since: Date, sentAt: Date
     return .unchanged
 }
 
-public func bookingCheck(_ bookings: [Booking], bike: Int) -> Check {
+public func bookingCheck(_ bookings: [Booking], bike: Int, sentAt: Date, now: Date) -> Check {
     if bookings.contains(where: { $0.bikeNumber == bike }) { return .applied }
-    return bookings.contains { $0.bikeNumber == nil } ? .unknown : .unchanged
+    if bookings.contains(where: { $0.bikeNumber == nil }) { return .unknown }
+    return now.timeIntervalSince(sentAt) >= TimeInterval(Rules.bookingMinutes * 60) ? .lapsed : .unchanged
 }
 
 public func compare<T: Equatable>(_ actual: T?, _ wanted: T) -> Check {

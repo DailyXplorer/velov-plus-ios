@@ -48,6 +48,6 @@ private let notAboutTheBike: Set<String> = [
 
 extension Outcome {
     public var allowsSameBike: Bool {
-        [Messages.notApplied, Messages.sessionRefused, Messages.sessionExpired].contains(message) || code.map(notAboutTheBike.contains) == true
+        [Messages.notApplied, Messages.bookingLapsed, Messages.sessionRefused, Messages.sessionExpired].contains(message) || code.map(notAboutTheBike.contains) == true
     }
 }

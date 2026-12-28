@@ -26,6 +26,25 @@ final class ProfileDraftTests: XCTestCase {
         XCTAssertEqual(problem.message, "Ce prénom n’est pas valide. Utilisez uniquement des lettres, des espaces, des apostrophes et des traits d’union, avec 50\u{a0}caractères au plus.")
     }
 
+    func testAnUntouchedCountryIsNotSentWhenTheAccountHasNone() {
+        var stored = profile
+        stored.country = nil
+        let draft = ProfileDraft(stored)
+        XCTAssertEqual(draft.country, "FR")
+        XCTAssertNil(reviewProfile(stored, draft))
+    }
+
+    func testARefreshedAccountKeepsWhatIsBeingTypedAndUpdatesTheRest() throws {
+        var draft = ProfileDraft(profile)
+        draft.city = "Villeurbanne"
+        var stored = profile
+        stored.address = "2 rue Exemple"
+        stored.country = "BE"
+        let next = draft.rebased(from: profile, to: stored)
+        XCTAssertEqual([next.address, next.city, next.country], ["2 rue Exemple", "Villeurbanne", "BE"])
+        XCTAssertEqual(try reviewProfile(stored, next)?.get(), ProfileBody(city: "Villeurbanne"))
+    }
+
     func testTheOtherFieldsKeepTheirChecksAndOnlyWhatChangedIsSent() throws {
         var draft = ProfileDraft(profile)
         draft.city = "Villeurbanne"

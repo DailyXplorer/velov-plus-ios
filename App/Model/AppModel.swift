@@ -67,6 +67,7 @@ enum SnapshotScreen: String {
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
     case favoriteUncertain, favoriteSlow, accountSlow, accountReturns, stationEmptied, stationsLate, bookingUsed, unlockRefuted
     case locationSlow, favoriteExpired, unlockEnded, unlockLate, unlockLateEnded
+    case unlockClosed, statsRefreshFails, inviteRepriced, profileDiffers, tripsCancelled
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -74,7 +75,7 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .unlockLateEnded, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
+    var withBooking: Bool { [.unlockClosed, .bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .unlockLateEnded, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
 
     var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
@@ -82,11 +83,13 @@ enum SnapshotScreen: String {
 
     var pushesBike: Bool { [.bikeSheet, .unlockRefuted, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
-    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded].contains(self) }
+    var opensUnlock: Bool { [.unlockClosed, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded].contains(self) }
+
+    var hurries: Bool { [.unlockRefuted, .inviteRepriced, .profileDiffers].contains(self) }
 
     var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike, .bookingUsed].contains(self) }
 
-    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded, .bookRefused, .bookUncertain].contains(self) }
+    var sendsAtOnce: Bool { [.unlockClosed, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded, .bookRefused, .bookUncertain].contains(self) }
 }
 
 @MainActor
@@ -160,16 +163,16 @@ final class AppModel {
         self.snapshot = snapshot
         self.promoBacking = promoBacking
         self.guestStore = guestStore
-        operations = Operations(backing: operationBacking, session: session, now: snapshot == .unlockRefuted ? { SampleData.hurried } : Date.init)
+        operations = Operations(backing: operationBacking, session: session, now: snapshot?.hurries == true ? { SampleData.hurried } : Date.init)
         switch snapshot {
         case .trips?, .tripSheet?, .rateCard?, .bikePage?: page = .trips
-        case .stats?, .statsCharts?, .statsTipFirst?, .statsTipMiddle?, .statsTipLast?, .statsHeatmap?, .statsHeatTip?, .statsDonut?, .statsRecords?, .statsBike?, .statsEnd?: page = .trips
-        case .points?, .toggleDialog?, .inviteDialog?, .inviteCode?: page = .points
+        case .stats?, .statsRefreshFails?, .statsCharts?, .statsTipFirst?, .statsTipMiddle?, .statsTipLast?, .statsHeatmap?, .statsHeatTip?, .statsDonut?, .statsRecords?, .statsBike?, .statsEnd?: page = .trips
+        case .points?, .toggleDialog?, .inviteDialog?, .inviteCode?, .inviteRepriced?: page = .points
         case .stations?, .stationSheet?, .stationSheetLong?, .bikeList?, .bikeSheet?, .bookConfirm?, .bookRefused?, .bookUncertain?, .stationsSearch?, .stationsEmptyFilter?, .locationError?, .locationTimeout?,
              .bikeListFailure?, .bikeAvoid?, .bikeAvoidList?, .bikeOwnBooking?, .dockWhileBikes?, .bikePush?: page = .stations
         case .stationsFailure?, .stationsStands?, .stationsElectrical?, .stationsUnknown?, .bookingStations?: page = .stations
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
-             .contactUncertain?: page = .account
+             .contactUncertain?, .profileDiffers?: page = .account
         case .tripDisputed?, .ongoingTrips?, .tripsFailure?, .tripsUnknown?: page = .trips
         case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .favoriteSlow?, .accountSlow?, .stationEmptied?, .stationsLate?, .bookingUsed?, .unlockRefuted?, .locationSlow?, .favoriteExpired?: page = .stations
         case nil: break
@@ -185,7 +188,7 @@ final class AppModel {
         switch snapshot {
         case .tripSheet, .rateCard: return [.trips: [.trip(TripRoute(trip: first))]]
         case .bikePage: return [.trips: [.trip(TripRoute(trip: first)), .bike(BikeRoute(number: first.bikeNumber ?? 20449, station: nil))]]
-        case .accountEdit, .profilePage, .choiceSheet: return [.account: [.profile]]
+        case .accountEdit, .profilePage, .profileDiffers, .choiceSheet: return [.account: [.profile]]
         case .contactPage, .contactUncertain: return [.account: [.contact(nil)]]
         case .journalPage: return [.account: [.journal]]
         case .tripDisputed: return SampleData.trips.first(where: \.litigious).map { [.trips: [.trip(TripRoute(trip: $0))]] } ?? [:]

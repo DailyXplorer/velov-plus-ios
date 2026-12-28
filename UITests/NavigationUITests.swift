@@ -457,6 +457,69 @@ final class NavigationUITests: XCTestCase {
         shot("unlock-ended")
     }
 
+    func testARideStartedByAnUncertainUnlockIsStillAnnouncedOnceTheSheetIsClosed() {
+        let app = launch("unlockClosed")
+        XCTAssertTrue(visible(app, "Vérifiez le déverrouillage", timeout: 30))
+        tap(app, "Fermer")
+        XCTAssertTrue(visible(app, "Trajet terminé", timeout: 45), "the ride is followed without the sheet")
+        shot("unlock-closed")
+    }
+
+    func testTheFiguresStayWhenTheStatisticsCannotBeReadAgain() {
+        let app = launch("statsRefreshFails")
+        XCTAssertTrue(visible(app, "Minutes à vélo", timeout: 30))
+        let top = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
+        top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
+        XCTAssertTrue(visible(app, NSPredicate(format: "label CONTAINS %@", "actualis"), timeout: 10), "a message says that the refresh failed")
+        shot("stats-refresh-failed")
+        XCTAssertTrue(visible(app, "Minutes à vélo"), "the figures stay on screen")
+    }
+
+    func testANewPriceIsAskedBeforeAnInviteCodeIsPaidAgain() {
+        let app = launch("inviteRepriced")
+        let price = { (points: Int) in NSPredicate(format: "label BEGINSWITH %@", "\(points) points sont débités") }
+        tap(app, "Obtenir un code", scroll: true)
+        XCTAssertTrue(visible(app, price(50)))
+        tap(app, "Confirmer")
+        XCTAssertTrue(app.buttons["Vérifier mes points"].waitForExistence(timeout: 10), "the first request is uncertain")
+        tap(app, "Fermer")
+        sleep(2)
+        tap(app, "Obtenir un code", scroll: true)
+        XCTAssertTrue(visible(app, price(50)), "the pending request keeps its own price")
+        tap(app, "Vérifier mes points")
+        tap(app, "Je n’ai pas été débité, réessayer")
+        XCTAssertTrue(visible(app, price(80)), "the new price is shown")
+        XCTAssertTrue(app.buttons["Confirmer"].waitForExistence(timeout: 5), "nothing is paid without a new confirmation")
+        shot("invite-repriced")
+    }
+
+    func testCoordinatesKeptDifferentlyByVelovAreShownInTheForm() {
+        let app = launch("profileDiffers")
+        let address = app.textFields["Adresse"]
+        XCTAssertTrue(address.waitForExistence(timeout: 30))
+        address.tap()
+        address.typeText(" bis")
+        tap(app, "Enregistrer", scroll: true)
+        tap(app, "Confirmer")
+        XCTAssertTrue(app.buttons["Vérifier"].waitForExistence(timeout: 10), "the change is uncertain")
+        sleep(4)
+        tap(app, "Vérifier")
+        XCTAssertTrue(visible(app, NSPredicate(format: "label BEGINSWITH %@", "Vélo’v affiche des coordonnées différentes"), timeout: 10))
+        tap(app, "Annuler")
+        XCTAssertTrue(app.buttons["Confirmer"].waitForNonExistence(timeout: 5))
+        XCTAssertEqual(address.value as? String, "2 place de l’Exemple", "the form shows what Vélo’v kept")
+        shot("profile-differs")
+    }
+
+    func testACancelledRideIsLeftOutOfTheCountOnBothPages() {
+        let app = launch("tripsCancelled")
+        let card = app.buttons.matching(NSPredicate(format: "label BEGINSWITH[c] %@", "Trajets, 5")).firstMatch
+        XCTAssertTrue(card.waitForExistence(timeout: 30), "the overview counts five rides")
+        card.tap()
+        XCTAssertTrue(visible(app, NSPredicate(format: "label ==[c] %@", "5 trajets")), "the page gives the same count")
+        shot("trips-cancelled")
+    }
+
     func testAnUnlockAnsweredAfterAMinuteSaysTheDelayIsOver() {
         let app = launch("unlockLate")
         XCTAssertTrue(visible(app, "Le délai est dépassé", timeout: 100), "the sixty seconds were spent waiting")

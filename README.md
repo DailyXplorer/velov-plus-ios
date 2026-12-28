@@ -16,6 +16,8 @@ Il s’agit d’un projet personnel et non officiel. Il n’est affilié ni à V
 
 ## Ce que fait l’application
 
+L’application s’ouvre sur la carte des stations.
+
 La vue d’ensemble affiche le solde de points, le nombre de trajets, l’abonnement en cours et une carte des stations proches. Chaque carte mène à la page détaillée correspondante.
 
 La page Stations montre toutes les stations sur une carte, avec une recherche, des filtres et un bouton « Autour de moi ». En touchant une station, on voit les vélos présents borne par borne. Chaque vélo reçoit une note calculée à partir des avis, de la batterie et de son dernier trajet, ce qui permet de repérer d’un coup d’œil les vélos recommandés et ceux à éviter.

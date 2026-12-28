@@ -485,6 +485,7 @@ final class TripEndTests: XCTestCase {
         let docked = try await api.tripCheck(identity)
         XCTAssertEqual(docked.ongoing, [])
         XCTAssertEqual(docked.latest?.id, "t-9")
+        XCTAssertEqual(docked.recent.map(\.id), ["t-8", "t-9"])
         XCTAssertEqual(server.calls.filter { $0.method != "GET" }.map(\.url), ["https://api.cyclocity.fr/auth/environments/PRD/client_tokens"])
 
         let down = MockServer { call, _ in

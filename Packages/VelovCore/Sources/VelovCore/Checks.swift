@@ -35,11 +35,17 @@ public enum Intent {
     public static func wanted(_ meta: [String: String]) -> Bool? { meta["wanted"].flatMap(Bool.init) }
 }
 
+public func riddenSince(_ trip: Trip, bike: Int?, sentAt: Date) -> Bool {
+    guard trip.bikeNumber == bike, let start = trip.startedAt, start >= sentAt.addingTimeInterval(-Reconcile.dockWindow) else { return false }
+    return trip.endedAt.map { $0 >= sentAt } ?? true
+}
+
 public func unlockCheck(_ check: TripCheck, bike: Int, since: Date, sentAt: Date? = nil, now: Date, booking: String? = nil, bookings: [Booking]? = nil) -> Check {
     guard let ongoing = check.ongoing else { return .unknown }
     if ongoing.contains(where: { $0.bikeNumber == bike }) { return .applied }
-    if let latest = check.latest, latest.bikeNumber == bike, let start = latest.startedAt, start >= min(sentAt ?? since, since).addingTimeInterval(-Reconcile.dockWindow) { return .applied }
-    guard ongoing.isEmpty, check.historyRead, now.timeIntervalSince(since) >= Reconcile.dockWindow else { return .unknown }
+    let sentAt = min(sentAt ?? since, since)
+    if check.recent.contains(where: { riddenSince($0, bike: bike, sentAt: sentAt) }) { return .applied }
+    guard ongoing.isEmpty, check.historyRead, !check.recent.contains(where: { riddenSince($0, bike: nil, sentAt: sentAt) }), now.timeIntervalSince(since) >= Reconcile.dockWindow else { return .unknown }
     if let booking, !(bookings ?? []).contains(where: { $0.id == booking }) { return .unknown }
     return .unchanged
 }

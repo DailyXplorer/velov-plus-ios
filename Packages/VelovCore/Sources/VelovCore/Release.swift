@@ -28,8 +28,7 @@ public func departure(ongoing: [Trip]?, bike: Int, sentAt: Date, limit: TimeInte
     if let trip = ongoing?.first(where: { $0.bikeNumber == bike }) { return .riding(trip) }
     guard now().timeIntervalSince(sentAt) >= TimeInterval(Release.seconds), let trips = await answer(within: limit, read) else { return .unseen }
     if let trip = trips.ongoing?.first(where: { $0.bikeNumber == bike }) { return .riding(trip) }
-    guard let end = trips.latest?.endedAt, end >= sentAt, unlockCheck(trips, bike: bike, since: sentAt, now: now()) == .applied else { return .unseen }
-    return .over
+    return unlockCheck(trips, bike: bike, since: sentAt, now: now()) == .applied ? .over : .unseen
 }
 
 private func answer<T: Sendable>(within limit: TimeInterval, _ read: @escaping @Sendable () async throws -> T) async -> T? {

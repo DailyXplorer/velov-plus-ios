@@ -53,8 +53,11 @@ public func greeting(trips: [Trip]?, ongoing: [Trip]?, store: TripEndStore, now:
 public struct TripCheck: Equatable, Sendable {
     public var ongoing: [Trip]?
     public var latest: Trip?
+    public var recent: [Trip]
     public var historyRead: Bool
-    public init(ongoing: [Trip]?, latest: Trip?, historyRead: Bool = true) { self.ongoing = ongoing; self.latest = latest; self.historyRead = historyRead }
+    public init(ongoing: [Trip]?, latest: Trip?, recent: [Trip]? = nil, historyRead: Bool = true) {
+        self.ongoing = ongoing; self.latest = latest; self.recent = recent ?? latest.map { [$0] } ?? []; self.historyRead = historyRead
+    }
 }
 
 public struct LateEnds: Equatable, Sendable {

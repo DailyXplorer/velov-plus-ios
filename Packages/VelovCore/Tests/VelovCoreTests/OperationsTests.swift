@@ -219,6 +219,18 @@ final class OperationsTests: XCTestCase {
         XCTAssertTrue(Outcome(ok: false, httpStatus: 0).isUncertain)
     }
 
+    func testAnUnlockIsNotProvedByARideThatEndedBeforeItNorHiddenByALaterOne() {
+        let sent = date("2026-10-29T10:04:00"), late = sent.addingTimeInterval(600)
+        let ride = { (id: String, bike: Int?, start: Double, end: Double) in
+            Trip(id: id, status: "FINISHED", startedAt: sent.addingTimeInterval(start), endedAt: sent.addingTimeInterval(end), bikeNumber: bike)
+        }
+        let check = { (recent: [Trip]) in unlockCheck(TripCheck(ongoing: [], latest: latestFinished(recent), recent: recent), bike: 7, since: sent.addingTimeInterval(20), sentAt: sent, now: late) }
+        XCTAssertEqual(check([ride("before", 7, -110, -60)]), .unchanged, "the same bike was returned before the request")
+        XCTAssertEqual(check([ride("mine", 7, 30, 300), ride("next", 8, 320, 500)]), .applied, "a later ride does not hide this one")
+        XCTAssertEqual(check([ride("unnamed", nil, 30, 300)]), .unknown, "a ride without a bike number may be this one")
+        XCTAssertEqual(check([ride("unnamed", nil, -3600, -1800)]), .unchanged)
+    }
+
     func testSettleReadsTheRealStateOnlyWhenTheOutcomeIsUncertain() async {
         let at = date("2026-10-29T12:00:00")
         let late = { at.addingTimeInterval(Reconcile.historyLag) }

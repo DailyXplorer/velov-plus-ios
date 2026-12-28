@@ -122,11 +122,12 @@ public enum DebitCheck: Equatable, Sendable { case debited, notDebited, unknown 
 public struct DebitBefore: Equatable, Sendable {
     public var at: Date
     public var cost: Int
-    public init(at: Date, cost: Int) { self.at = at; self.cost = cost }
+    public var sentAt: Date
+    public init(at: Date, cost: Int, sentAt: Date? = nil) { self.at = at; self.cost = cost; self.sentAt = min(sentAt ?? at, at) }
 }
 
 public func inviteDebit(_ before: DebitBefore, ledger: RewardLedger, now: Date) -> DebitCheck {
-    let since = before.at.addingTimeInterval(-5 * 60)
+    let since = before.sentAt.addingTimeInterval(-5 * 60)
     let costs = ledger.movements.filter { $0.amount == -Double(before.cost) }
     let debited = costs.contains { movement in
         guard let date = movement.date else { return false }

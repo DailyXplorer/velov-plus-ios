@@ -243,6 +243,101 @@ final class TripEndTests: XCTestCase {
         XCTAssertTrue(harness.docked.isEmpty)
     }
 
+    func testComingBackAfterThreeHoursChecksAtOnceAndFollowsTheRideAgain() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("t-1")
+        harness.visible = false
+        await watch.visibilityChanged()
+        harness.clock += 3 * 3600 + 35 * 60
+        harness.visible = true
+        harness.answers = [.success(TripCheck(ongoing: [], latest: finished("t-1", endedMinutesAgo: -210)))]
+        await watch.visibilityChanged()
+        XCTAssertEqual(harness.checks, 1)
+        XCTAssertEqual(harness.docked.map(\.0), ["t-1"])
+
+        let longer = Harness(clock: now)
+        let open = self.watch(longer)
+        open.follow("t-2")
+        longer.answers = Array(repeating: .success(riding("t-2")), count: 600)
+        while open.active { await fire(longer) }
+        XCTAssertEqual(longer.pending, 0, "nothing is sent after three hours on screen")
+        longer.clock += 3600
+        await open.visibilityChanged()
+        XCTAssertTrue(open.active)
+        XCTAssertEqual(longer.checks, 540)
+        XCTAssertEqual(longer.pending, 1)
+        while open.active { await fire(longer) }
+        open.follow("t-2")
+        XCTAssertTrue(open.active, "a refresh that still lists the ride starts the three hours again")
+    }
+
+    func testARideReturnedBeforeAnotherOneStartedIsStillAnnounced() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("a")
+        harness.answers = Array(repeating: .success(riding("b")), count: 7) + [.success(TripCheck(ongoing: [], latest: finished("b", endedMinutesAgo: -3)))]
+        for _ in 0..<6 { await fire(harness) }
+        XCTAssertTrue(harness.docked.isEmpty, "the history has two minutes to show the first ride")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a"])
+        XCTAssertTrue(watch.active, "the second ride is still followed")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a", "b"])
+        XCTAssertFalse(watch.active)
+        watch.follow("a")
+        XCTAssertFalse(watch.active, "an announced ride is never followed again")
+    }
+
+    func testAnUnlockDuringARideKeepsBothFollowedAndIgnoresAnotherBikesEnd() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("a")
+        watch.follow(nil, bike: 7)
+        var first = finished("a", endedMinutesAgo: 0)
+        first.startedAt = now
+        var second = Trip(id: "b", status: "FINISHED", startedAt: now.addingTimeInterval(15), endedAt: now.addingTimeInterval(30), bikeNumber: 7, isRated: false)
+        harness.answers = [.success(TripCheck(ongoing: [], latest: first)), .success(TripCheck(ongoing: [], latest: second))]
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a"])
+        XCTAssertTrue(watch.active, "bike 7 may still leave")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a", "b"])
+
+        let other = Harness(clock: now)
+        let next = self.watch(other)
+        next.follow(nil, bike: 8)
+        second.endedAt = now
+        other.answers = [.success(TripCheck(ongoing: [], latest: second))]
+        await fire(other)
+        XCTAssertTrue(other.docked.isEmpty)
+        XCTAssertTrue(next.active)
+    }
+
+    func testARideTheHistoryShowsLateIsAnnouncedOnceThen() {
+        var late = LateEnds()
+        late.wait("a")
+        XCTAssertEqual(late.shown(in: nil), [])
+        XCTAssertEqual(late.shown(in: [finished("b", endedMinutesAgo: 1)]), [])
+        XCTAssertEqual(late.shown(in: [finished("b", endedMinutesAgo: 1), finished("a", endedMinutesAgo: 4)]).map(\.id), ["a"])
+        XCTAssertEqual(late.shown(in: [finished("a", endedMinutesAgo: 4)]), [])
+        late.wait("c")
+        late.clear()
+        XCTAssertEqual(late.shown(in: [finished("c", endedMinutesAgo: 1)]), [])
+    }
+
+    func testEveryEndedRideWaitsForItsOwnSheet() {
+        var queue = EndedQueue()
+        queue.add(finished("a", endedMinutesAgo: 9))
+        queue.add(finished("b", endedMinutesAgo: 1))
+        queue.add(finished("a", endedMinutesAgo: 9))
+        XCTAssertEqual(queue.next()?.id, "a")
+        queue.add(finished("c", endedMinutesAgo: 0))
+        queue.remove("b")
+        XCTAssertEqual(queue.next()?.id, "c")
+        XCTAssertNil(queue.next())
+    }
+
     func testOneCheckAtATimeAndAStopIgnoresTheAnswerInFlight() async {
         let harness = Harness(clock: now)
         var release: CheckedContinuation<Void, Never>?

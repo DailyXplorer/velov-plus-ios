@@ -57,6 +57,28 @@ public struct TripCheck: Equatable, Sendable {
     public init(ongoing: [Trip]?, latest: Trip?, historyRead: Bool = true) { self.ongoing = ongoing; self.latest = latest; self.historyRead = historyRead }
 }
 
+public struct LateEnds: Equatable, Sendable {
+    private var waiting: Set<String> = []
+    public init() {}
+    public mutating func wait(_ tripId: String) { waiting.insert(tripId) }
+    public mutating func shown(in trips: [Trip]?) -> [Trip] {
+        let found = (trips ?? []).filter { waiting.contains($0.id) }
+        waiting.subtract(found.map(\.id))
+        return found
+    }
+    public mutating func clear() { waiting = [] }
+}
+
+public struct EndedQueue: Equatable, Sendable {
+    private var waiting: [Trip] = []
+    public init() {}
+    public mutating func add(_ trip: Trip) {
+        if !waiting.contains(where: { $0.id == trip.id }) { waiting.append(trip) }
+    }
+    public mutating func remove(_ tripId: String) { waiting.removeAll { $0.id == tripId } }
+    public mutating func next() -> Trip? { waiting.isEmpty ? nil : waiting.removeFirst() }
+}
+
 @MainActor
 public final class DockWatch {
     public static let interval: TimeInterval = 20
@@ -66,17 +88,21 @@ public final class DockWatch {
 
     public typealias Scheduler = @MainActor (TimeInterval, @escaping @MainActor () async -> Void) -> () -> Void
 
-    private enum State {
-        case idle
-        case unlocked(since: Date, startedAt: Date)
-        case riding(tripId: String, startedAt: Date)
-        case ended(tripId: String, since: Date, startedAt: Date)
+    private struct Followed {
+        let id: String
+        var missingSince: Date?
+    }
 
-        var startedAt: Date? {
-            switch self {
-            case .idle: nil
-            case .unlocked(_, let startedAt), .riding(_, let startedAt), .ended(_, _, let startedAt): startedAt
-            }
+    private struct Unlock {
+        let bike: Int?
+        let since: Date
+        let askedAt: Date
+
+        func matches(_ trip: Trip) -> Bool { bike == nil || trip.bikeNumber == bike }
+
+        func ended(_ trip: Trip) -> Bool {
+            guard matches(trip), let start = trip.startedAt, let end = trip.endedAt else { return false }
+            return start >= since.addingTimeInterval(-Reconcile.dockWindow) && end >= since
         }
     }
 
@@ -85,7 +111,11 @@ public final class DockWatch {
     private let visible: @MainActor () -> Bool
     private let now: () -> Date
     private let schedule: Scheduler
-    private var state = State.idle
+    private var followed: [Followed] = []
+    private var unlock: Unlock?
+    private var announced: Set<String> = []
+    private var startedAt = Date.distantPast
+    private var resting = false
     private var cancelTimer: (() -> Void)?
     private var inFlight = false
     private var generation = 0
@@ -107,20 +137,31 @@ public final class DockWatch {
         }
     }
 
-    public var active: Bool { if case .idle = state { false } else { true } }
+    public var active: Bool { pending && !resting }
+    private var pending: Bool { !followed.isEmpty || unlock != nil }
 
-    public func follow(_ tripId: String?) {
-        let startedAt = state.startedAt ?? now()
+    public func follow(_ tripId: String?, bike: Int? = nil) {
         if let tripId {
-            state = .riding(tripId: tripId, startedAt: startedAt)
-        } else if case .idle = state {
-            state = .unlocked(since: now(), startedAt: startedAt)
+            guard !announced.contains(tripId), !followed.contains(where: { $0.id == tripId }) else {
+                if resting { restart() }
+                if cancelTimer == nil && !inFlight { plan() }
+                return
+            }
+            if !active { restart() }
+            followed.append(Followed(id: tripId))
+        } else {
+            restart()
+            let since = unlock.flatMap { $0.bike == bike ? $0.since : nil } ?? now()
+            unlock = Unlock(bike: bike, since: since, askedAt: now())
         }
-        if cancelTimer == nil && !inFlight { plan() }
+        generation += 1
+        delay = Self.interval
+        plan()
     }
 
     public func visibilityChanged() async {
-        guard active, !inFlight else { return }
+        if visible() { restart() }
+        guard pending, !inFlight else { return }
         cancel()
         guard visible() else { return }
         let wait = nextCheckAt.map { $0.timeIntervalSince(now()) } ?? 0
@@ -128,11 +169,18 @@ public final class DockWatch {
     }
 
     public func stop() {
-        state = .idle
+        followed = []
+        unlock = nil
+        resting = false
         generation += 1
         delay = Self.interval
         nextCheckAt = nil
         cancel()
+    }
+
+    private func restart() {
+        startedAt = now()
+        resting = false
     }
 
     private func cancel() {
@@ -145,45 +193,45 @@ public final class DockWatch {
         guard active else { return }
         let wait = wait ?? delay
         nextCheckAt = now().addingTimeInterval(wait)
-        cancelTimer = schedule(wait) { [weak self] in await self?.tick() }
+        if !inFlight { cancelTimer = schedule(wait) { [weak self] in await self?.tick() } }
     }
 
     private func tick() async {
         cancelTimer = nil
-        guard let startedAt = state.startedAt, !inFlight, visible() else { return }
-        if now().timeIntervalSince(startedAt) >= Self.cap { return stop() }
+        guard active, !inFlight, visible() else { return }
+        if now().timeIntervalSince(startedAt) >= Self.cap { resting = true; return }
         let sent = generation
         inFlight = true
         let answer = try? await check()
         inFlight = false
         guard sent == generation else {
-            if cancelTimer == nil { plan() }
+            if cancelTimer == nil { plan(max(0, nextCheckAt?.timeIntervalSince(now()) ?? 0)) }
             return
         }
-        delay = answer?.ongoing != nil ? Self.interval : min(delay * 2, Self.backoffCap)
-        if let ongoing = answer?.ongoing, let first = ongoing.first {
-            state = .riding(tripId: first.id, startedAt: startedAt)
-        } else if answer?.ongoing != nil {
-            let latest = answer?.latest
-            switch state {
-            case .riding(let tripId, _) where latest?.id != tripId:
-                state = .ended(tripId: tripId, since: now(), startedAt: startedAt)
-            case .riding(let tripId, _), .ended(let tripId, _, _) where latest?.id == tripId:
-                stop()
-                return docked(tripId, latest)
-            case .ended(let tripId, let since, _) where now().timeIntervalSince(since) >= Reconcile.historyLag:
-                stop()
-                return docked(tripId, latest)
-            case .unlocked(let since, _):
-                if let latest, let start = latest.startedAt, let ended = latest.endedAt,
-                   start >= since.addingTimeInterval(-Reconcile.dockWindow), ended > since {
-                    stop()
-                    return docked(latest.id, latest)
-                }
-                if now().timeIntervalSince(since) >= Self.unlockGrace { return stop() }
-            default: break
-            }
+        guard let answer, let ongoing = answer.ongoing else {
+            delay = min(delay * 2, Self.backoffCap)
+            return plan()
         }
-        plan()
+        delay = Self.interval
+        let ended = settle(ongoing, latest: answer.latest)
+        if pending { plan() } else { stop() }
+        for id in ended { docked(id, answer.latest) }
+    }
+
+    private func settle(_ ongoing: [Trip], latest: Trip?) -> [String] {
+        var riding = ongoing.filter { !announced.contains($0.id) }.map { Followed(id: $0.id) }
+        var ended: [String] = []
+        for trip in followed where !riding.contains(where: { $0.id == trip.id }) {
+            let since = trip.missingSince ?? now()
+            if latest?.id == trip.id || now().timeIntervalSince(since) >= Reconcile.historyLag { ended.append(trip.id) } else { riding.append(Followed(id: trip.id, missingSince: since)) }
+        }
+        followed = riding
+        if let asked = unlock {
+            let over = latest.map { asked.ended($0) } ?? false
+            if over, let latest, !ended.contains(latest.id), !announced.contains(latest.id) { ended.append(latest.id) }
+            if over || ongoing.contains(where: asked.matches) || now().timeIntervalSince(asked.askedAt) >= Self.unlockGrace { unlock = nil }
+        }
+        announced.formUnion(ended)
+        return ended
     }
 }

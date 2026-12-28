@@ -123,7 +123,8 @@ final class AppModel {
     private var docked: Set<String> = []
     private var openSheets = 0
     private var mapHeld = false
-    private var queuedEnded: Trip?
+    private var endedQueue = EndedQueue()
+    private var lateEnds = LateEnds()
     private var greeted = false
     @ObservationIgnored private let session = SessionGeneration(open: false)
     @ObservationIgnored private lazy var forgetter = Forgetter { [service] in await service.forgetSession() }
@@ -136,7 +137,7 @@ final class AppModel {
             switch result {
             case .success(let answer):
                 rides.observed(answer.ongoing, latest: answer.latest)
-                if let trip = answer.ongoing?.first, dashboard?.ongoing?.contains(where: { $0.id == trip.id }) == false { Task { await loadDashboard() } }
+                if unlisted(answer.ongoing) { Task { await loadDashboard() } }
                 return answer
             case .failure(let error as VelovError) where error.code == .expired:
                 expire()
@@ -374,6 +375,11 @@ final class AppModel {
         Task { await dockWatch.visibilityChanged() }
     }
 
+    private func unlisted(_ ongoing: [Trip]?) -> Bool {
+        guard let ongoing, let listed = dashboard?.ongoing else { return false }
+        return ongoing.contains { trip in !docked.contains(trip.id) && !listed.contains { $0.id == trip.id } }
+    }
+
     private func watchTrips(_ data: Dashboard) {
         if snapshot == .tripEnded || snapshot == .tripEndedStars {
             if let trip = SampleData.trips.first { sheet = .ended(trip) }
@@ -389,7 +395,8 @@ final class AppModel {
         guard snapshot == nil else { return }
         let ongoing = data.ongoing?.filter { !docked.contains($0.id) }
         if foreground { rides.observed(ongoing, latest: data.trips.flatMap(latestFinished)) }
-        if let trip = ongoing?.first { dockWatch.follow(trip.id) }
+        for trip in ongoing ?? [] { dockWatch.follow(trip.id) }
+        lateEnds.shown(in: data.trips).forEach(showEnded)
         guard !greeted else { return }
         switch greeting(trips: data.trips, ongoing: data.ongoing, store: UserDefaults.standard) {
         case .undecided: break
@@ -407,20 +414,28 @@ final class AppModel {
         Task {
             await loadDashboard()
             guard started == session.current else { return }
-            if let trip = dashboard?.trips?.first(where: { $0.id == tripId }) ?? (latest?.id == tripId ? latest : nil) { showEnded(trip) }
+            if let trip = dashboard?.trips?.first(where: { $0.id == tripId }) ?? (latest?.id == tripId ? latest : nil) {
+                showEnded(trip)
+            } else {
+                lateEnds.wait(tripId)
+            }
             await loadBookings(force: true)
         }
     }
 
     private func showEnded(_ trip: Trip) {
-        if sheetOpen { queuedEnded = trip } else { sheet = .ended(trip) }
-        if snapshot == nil { rides.finished(trip) }
+        if snapshot == nil {
+            rides.finished(trip)
+            guard !wasDismissed(UserDefaults.standard, trip.id) else { return }
+        }
+        if case .ended(let shown)? = sheet, shown.id == trip.id { return }
+        if sheetOpen { endedQueue.add(trip) } else { sheet = .ended(trip) }
     }
 
     func closeEnded(_ trip: Trip) {
         if snapshot == nil { dismissTrip(UserDefaults.standard, trip.id) }
         if case .ended(let shown)? = sheet, shown.id == trip.id { sheet = nil }
-        if queuedEnded?.id == trip.id { queuedEnded = nil }
+        endedQueue.remove(trip.id)
     }
 
     func sheetAppeared() { openSheets += 1 }
@@ -429,9 +444,7 @@ final class AppModel {
         openSheets = max(0, openSheets - 1)
         guard !sheetOpen else { return }
         mapHeld = false
-        guard let trip = queuedEnded else { return }
-        queuedEnded = nil
-        sheet = .ended(trip)
+        if let trip = endedQueue.next() { sheet = .ended(trip) }
     }
 
     func push(_ route: Route, on page: Page) {
@@ -497,7 +510,7 @@ final class AppModel {
         }
         if snapshot == nil, let ride {
             rides.unlocked(ride)
-            dockWatch.follow(ride.tripId)
+            dockWatch.follow(ride.tripId, bike: ride.bikeNumber)
         }
         statsChanged()
         Task {
@@ -531,7 +544,7 @@ final class AppModel {
         session.begin()
         guestStore.remember(false)
         sheet = nil
-        queuedEnded = nil
+        endedQueue = EndedQueue()
         operations.use(account: await service.accountEmail())
         phase = .loading
         refreshAll()
@@ -561,7 +574,8 @@ final class AppModel {
         dockWatch.stop()
         bookings = []
         sheet = nil
-        queuedEnded = nil
+        endedQueue = EndedQueue()
+        lateEnds.clear()
         paths = [:]
         unsaved = nil
         leaving = nil

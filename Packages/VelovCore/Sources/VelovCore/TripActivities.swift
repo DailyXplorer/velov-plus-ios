@@ -121,7 +121,7 @@ public final class TripActivities {
     private func end(of running: RunningRide, in latest: Trip?) -> Date? {
         guard let latest, let end = latest.endedAt else { return nil }
         if let tripId = running.ride.tripId { return tripId == latest.id ? end : nil }
-        guard let start = latest.startedAt, start >= running.ride.startedAt.addingTimeInterval(-Reconcile.dockWindow), end >= running.ride.startedAt,
+        guard let start = latest.startedAt, start >= running.ride.startedAt.addingTimeInterval(-Reconcile.startSlack), end >= running.ride.startedAt,
               running.ride.bikeNumber == nil || running.ride.bikeNumber == latest.bikeNumber else { return nil }
         return end
     }

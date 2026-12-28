@@ -505,7 +505,12 @@ final class AppModel {
         Task { await loadBookings(force: true) }
     }
 
-    func unlocked(bookingId: String?, ride: Ride? = nil, over: Trip? = nil) {
+    func unlockUnsure(bike: Int, sentAt: Date) {
+        guard snapshot == nil || snapshot == .unlockClosed else { return }
+        dockWatch.follow(nil, bike: bike, sentAt: sentAt)
+    }
+
+    func unlocked(bookingId: String?, ride: Ride? = nil, over: Trip? = nil, sentAt: Date? = nil) {
         if let bookingId {
             bookings.removeAll { $0.id == bookingId }
             activities.end(bookingId: bookingId)
@@ -513,7 +518,7 @@ final class AppModel {
         if let over, over.status == "FINISHED" { return tripDocked(over.id, latest: over) }
         if snapshot == nil, let ride {
             rides.unlocked(ride)
-            dockWatch.follow(ride.tripId, bike: ride.bikeNumber)
+            dockWatch.follow(ride.tripId, bike: ride.bikeNumber, sentAt: sentAt)
         }
         statsChanged()
         Task {

@@ -105,7 +105,7 @@ public final class DockWatch {
 
         func ended(_ trip: Trip) -> Bool {
             guard matches(trip), let start = trip.startedAt, let end = trip.endedAt else { return false }
-            return start >= since.addingTimeInterval(-Reconcile.dockWindow) && end >= since
+            return start >= since.addingTimeInterval(-Reconcile.startSlack) && end >= since
         }
     }
 
@@ -143,7 +143,7 @@ public final class DockWatch {
     public var active: Bool { pending && !resting }
     private var pending: Bool { !followed.isEmpty || unlock != nil }
 
-    public func follow(_ tripId: String?, bike: Int? = nil) {
+    public func follow(_ tripId: String?, bike: Int? = nil, sentAt: Date? = nil) {
         if let tripId {
             guard !announced.contains(tripId), !followed.contains(where: { $0.id == tripId }) else {
                 if resting { restart() }
@@ -154,7 +154,7 @@ public final class DockWatch {
             followed.append(Followed(id: tripId))
         } else {
             restart()
-            let since = unlock.flatMap { $0.bike == bike ? $0.since : nil } ?? now()
+            let since = unlock.flatMap { $0.bike == bike ? $0.since : nil } ?? sentAt ?? now()
             unlock = Unlock(bike: bike, since: since, askedAt: now())
         }
         generation += 1

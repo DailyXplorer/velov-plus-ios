@@ -143,12 +143,32 @@ final class TripEndTests: XCTestCase {
         let third = Harness(clock: now)
         let last = self.watch(third)
         last.follow(nil)
-        let earlier = Trip(id: "earlier", status: "FINISHED", startedAt: now.addingTimeInterval(-300), endedAt: now.addingTimeInterval(60),
+        let earlier = Trip(id: "earlier", status: "FINISHED", startedAt: now.addingTimeInterval(-Reconcile.startSlack - 1), endedAt: now.addingTimeInterval(60),
                            bikeNumber: 20449, isRated: false)
         third.answers = Array(repeating: .success(TripCheck(ongoing: [], latest: earlier)), count: 6)
         for _ in 0..<6 { await fire(third) }
         XCTAssertFalse(last.active)
         XCTAssertTrue(third.docked.isEmpty, "a trip started before the unlock window is not this unlock's")
+    }
+
+    func testARideOverBeforeTheUnlockIsAnsweredDocksFromTheHourItWasSent() async {
+        for (sentAt, docked) in [(now.addingTimeInterval(-90), ["t-1"]), (nil, [])] as [(Date?, [String])] {
+            let harness = Harness(clock: now)
+            let watch = watch(harness)
+            watch.follow(nil, bike: 20449, sentAt: sentAt)
+            let ride = Trip(id: "t-1", status: "FINISHED", startedAt: now.addingTimeInterval(-85), endedAt: now.addingTimeInterval(-10), bikeNumber: 20449, isRated: false)
+            harness.answers = [.success(TripCheck(ongoing: [], latest: ride))]
+            await fire(harness)
+            XCTAssertEqual(harness.docked.map(\.0), docked)
+        }
+    }
+
+    func testAnUnlockIsGivenFiveMinutesOfClockDifference() {
+        let ride = { (early: TimeInterval) in
+            Trip(id: "t-1", status: "FINISHED", startedAt: self.now.addingTimeInterval(-early), endedAt: self.now.addingTimeInterval(60), bikeNumber: 7, isRated: false)
+        }
+        XCTAssertTrue(riddenSince(ride(299), bike: 7, sentAt: now))
+        XCTAssertFalse(riddenSince(ride(301), bike: 7, sentAt: now))
     }
 
     func testARideHiddenInTheBackgroundAfterAnUnlockStillDocksWithTheTripThatStartedAfterIt() async {

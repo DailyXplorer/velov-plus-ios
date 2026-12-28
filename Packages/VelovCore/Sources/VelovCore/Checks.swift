@@ -12,6 +12,7 @@ public enum Settled: Equatable, Sendable {
 public enum Reconcile {
     public static let historyLag: TimeInterval = 2 * 60
     public static let dockWindow: TimeInterval = 2 * 60
+    public static let startSlack: TimeInterval = 5 * 60
     public static let departureLimit: TimeInterval = 10
     public static let unlockPolls: [TimeInterval] = [2, 3, 5, 5, 5, 10, 10, 10, 10, 10]
 }
@@ -44,7 +45,7 @@ public enum Intent {
 }
 
 public func riddenSince(_ trip: Trip, bike: Int?, sentAt: Date) -> Bool {
-    guard trip.bikeNumber == bike, let start = trip.startedAt, start >= sentAt.addingTimeInterval(-Reconcile.dockWindow) else { return false }
+    guard trip.bikeNumber == bike, let start = trip.startedAt, start >= sentAt.addingTimeInterval(-Reconcile.startSlack) else { return false }
     return trip.endedAt.map { $0 >= sentAt } ?? true
 }
 

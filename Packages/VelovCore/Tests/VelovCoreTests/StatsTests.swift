@@ -309,6 +309,11 @@ final class StatsTests: XCTestCase {
             XCTFail("unexpected \(error)")
         }
     }
+
+    func testACancelledRideIsLeftOutOfTheTotals() {
+        let kept = Trip(id: "t-1", status: "FINISHED", startedAt: nil)
+        XCTAssertEqual(countedTrips([kept, Trip(id: "t-2", status: "REVERSED", startedAt: nil), Trip(id: "t-3", status: "ERROR", startedAt: nil)]).map(\.id), ["t-1", "t-3"])
+    }
 }
 
 private final class StatsClock: @unchecked Sendable {

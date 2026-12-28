@@ -395,7 +395,9 @@ final class AppModel {
         let ongoing = data.ongoing?.filter { !docked.contains($0.id) }
         if foreground { rides.observed(ongoing, latest: data.trips.flatMap(latestFinished)) }
         for tripId in (ongoing ?? []).map(\.id) + rides.missing { dockWatch.follow(tripId) }
-        lateEnds.shown(in: data.trips).forEach(showEnded)
+        let late = lateEnds.shown(in: data.trips)
+        if !late.isEmpty { statsChanged() }
+        late.forEach(showEnded)
         guard !greeted else { return }
         switch greeting(trips: data.trips, ongoing: data.ongoing, store: UserDefaults.standard) {
         case .undecided: break
@@ -508,9 +510,9 @@ final class AppModel {
             bookings.removeAll { $0.id == bookingId }
             activities.end(bookingId: bookingId)
         }
+        if let over { return tripDocked(over.id, latest: over) }
         if snapshot == nil, let ride {
             rides.unlocked(ride)
-        if let over { return tripDocked(over.id, latest: over) }
             dockWatch.follow(ride.tripId, bike: ride.bikeNumber)
         }
         statsChanged()

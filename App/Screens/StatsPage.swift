@@ -144,6 +144,7 @@ struct StatsPage: View {
         if refresh, state.value != nil { model.statsChanged() } else { state = .loading }
         switch await model.loadStats() {
         case .success(let stats)?: state = .ready(stats)
+        case .failure? where refresh && state.value != nil: model.showToast(Messages.refreshFailed)
         case .failure(let error)?: state = .failed(LoadFailure(error, Self.unavailable))
         case nil: break
         }

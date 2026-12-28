@@ -48,6 +48,7 @@ public enum OperationKey {
     public static func unlock(_ bike: Int) -> String { "unlock:\(bike)" }
     public static func book(_ bike: Int) -> String { "book:\(bike)" }
     public static func invite(_ digest: String) -> String { "invite:\(digest)" }
+    public static func ticket(_ digest: String) -> String { "ticket:\(digest)" }
     public static func contact(_ digest: String) -> String { "contact:\(digest)" }
     public static func via(_ digest: String, tripId: String) -> String { "via:\(digest):\(tripId)" }
     public static func rate(_ tripId: String) -> String { "rate:\(tripId)" }

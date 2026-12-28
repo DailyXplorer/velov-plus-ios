@@ -19,4 +19,11 @@ public enum Guesses {
     public static let promocodeAccept = "application/vnd.rewards.v5+json"
     public static let promocodeCodeField = "promoCode"
     public static let promocodeReward = "PROMOCODE"
+
+    public static let processMediaType = "application/vnd.processes.v2+json"
+    public static let ticketProcess = "SHORT_TERM_SUBSCRIPTION_V2"
+    public static let invitationOffer = 579060
+    public static let invitationBadge = 22
+    public static let invitationBadgeType = "EXTERNAL"
+    public static let singleRideOffers = [75171, invitationOffer]
 }

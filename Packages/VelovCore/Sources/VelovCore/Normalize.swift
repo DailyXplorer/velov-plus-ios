@@ -2,6 +2,7 @@ import Foundation
 
 public struct RawTrip: Sendable {
     let id: String
+    let subscriptionId: String?
     let status: String?
     let startDateTime: String?, endDateTime: String?
     let startStation: JSON?, endStation: JSON?
@@ -15,6 +16,7 @@ public struct RawTrip: Sendable {
     public init(_ value: JSON) throws {
         guard let id = value["id"]?.string else { throw ShapeError("trip id") }
         self.id = id
+        subscriptionId = value["subscriptionId"]?.string
         if let status = value["status"], status != .null {
             guard let string = status.string else { throw ShapeError("trip status") }
             self.status = string

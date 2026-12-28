@@ -55,9 +55,8 @@ public struct SavedPromo: Codable, Equatable, Sendable {
 }
 
 public enum PromoStore {
-    public static func key(account: String) -> String {
-        "velov:promocodes:v1:" + accountDigest(account)
-    }
+    public static func key(account: String) -> String { key(digest: accountDigest(account)) }
+    public static func key(digest: String) -> String { "velov:promocodes:v1:" + digest }
 
     public static func read(_ backing: PromoBacking, key: String) throws -> [SavedPromo] {
         guard let raw = try backing.read(key) else { return [] }
@@ -77,6 +76,21 @@ public enum PromoStore {
     public static func save(_ backing: PromoBacking, key: String, code: String, now: Date = Date()) throws -> [SavedPromo] {
         let current = try read(backing, key: key)
         let next = current.contains { $0.code == code } ? current : current + [SavedPromo(code: code, createdAt: isoString(now))]
+        try backing.write(key, encode(next))
+        return next
+    }
+
+    @discardableResult
+    public static func remove(_ backing: PromoBacking, key: String, code: String) throws -> [SavedPromo] {
+        let next = try read(backing, key: key).filter { $0.code != code }
+        try backing.write(key, encode(next))
+        return next
+    }
+
+    @discardableResult
+    public static func postpone(_ backing: PromoBacking, key: String, code: String) throws -> [SavedPromo] {
+        let current = try read(backing, key: key)
+        let next = current.filter { $0.code != code } + current.filter { $0.code == code }
         try backing.write(key, encode(next))
         return next
     }

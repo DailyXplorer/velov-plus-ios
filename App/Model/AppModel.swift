@@ -510,7 +510,7 @@ final class AppModel {
             bookings.removeAll { $0.id == bookingId }
             activities.end(bookingId: bookingId)
         }
-        if let over { return tripDocked(over.id, latest: over) }
+        if let over, over.status == "FINISHED" { return tripDocked(over.id, latest: over) }
         if snapshot == nil, let ride {
             rides.unlocked(ride)
             dockWatch.follow(ride.tripId, bike: ride.bikeNumber)

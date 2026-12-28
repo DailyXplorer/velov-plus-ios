@@ -27,7 +27,6 @@ enum IconName: String {
     case ticket = "ticket-01"
     case trendUp = "trending-up"
     case arrowRight = "arrow-right-02"
-    case arrowUpRight = "arrow-up-right-01"
     case arrowLeft = "arrow-left-02"
     case check = "tick-02"
     case spinnerGap = "loading-03"

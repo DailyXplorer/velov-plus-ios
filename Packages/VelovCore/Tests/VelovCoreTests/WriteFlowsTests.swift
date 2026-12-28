@@ -51,6 +51,7 @@ final class WriteFlowsTests: XCTestCase {
     func testABookingThatCannotGoThroughIsRefusedHereWithoutAnyPost() async throws {
         let cases: [(String, Reply, String)] = [
             ("/subscriptions?periods=CURRENT", .json([]), "local.no.subscription"),
+            ("/subscriptions?periods=CURRENT", .json([["id": "sub-1", "isLocked": true, "periods": [["id": "p-1"]]]]), "local.no.subscription"),
             ("/bikes?stationNumber=2002", .json([["id": "bike-uuid", "number": 20449, "status": "AVAILABLE", "standNumber": 12, "isReserved": true]]), "local.bike.reserved"),
             ("/bikes?stationNumber=2002", .json([["id": "bike-uuid", "number": 20449, "status": "BROKEN", "standNumber": 12]]), "local.bike.gone"),
             ("/bikes?stationNumber=2002", .json([]), "local.bike.gone"),

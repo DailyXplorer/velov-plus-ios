@@ -136,8 +136,7 @@ final class AppModel {
             guard let result = await session.load({ try await service.tripCheck() }) else { throw CancellationError() }
             switch result {
             case .success(let answer):
-                rides.observed(answer.ongoing, latest: answer.latest)
-                if unlisted(answer.ongoing) { Task { await loadDashboard() } }
+                if unlisted(answer.ongoing) { Task { await loadDashboard() } } else { rides.observed(answer.ongoing, latest: answer.latest) }
                 return answer
             case .failure(let error as VelovError) where error.code == .expired:
                 expire()
@@ -395,7 +394,7 @@ final class AppModel {
         guard snapshot == nil else { return }
         let ongoing = data.ongoing?.filter { !docked.contains($0.id) }
         if foreground { rides.observed(ongoing, latest: data.trips.flatMap(latestFinished)) }
-        for trip in ongoing ?? [] { dockWatch.follow(trip.id) }
+        for tripId in (ongoing ?? []).map(\.id) + rides.missing { dockWatch.follow(tripId) }
         lateEnds.shown(in: data.trips).forEach(showEnded)
         guard !greeted else { return }
         switch greeting(trips: data.trips, ongoing: data.ongoing, store: UserDefaults.standard) {
@@ -417,6 +416,7 @@ final class AppModel {
             if let trip = dashboard?.trips?.first(where: { $0.id == tripId }) ?? (latest?.id == tripId ? latest : nil) {
                 showEnded(trip)
             } else {
+                rides.lost(tripId)
                 lateEnds.wait(tripId)
             }
             await loadBookings(force: true)

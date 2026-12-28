@@ -288,6 +288,37 @@ final class OperationsTests: XCTestCase {
         XCTAssertEqual(operations.get("book:7")?.status, .uncertain, "a late check of the old send does not erase the new one")
     }
 
+    func testAnUnlockAnsweredAfterALongSleepIsCheckedFromTheMomentItWasSent() async throws {
+        let clock = Clock()
+        let sent = clock.now
+        let answered = sent.addingTimeInterval(20 * 60)
+        let key = OperationKey.unlock(7)
+        let slept = { (operations: Operations) in
+            clock.now = sent
+            _ = await operations.runOnce(key) { clock.now = answered; return self.lost }
+        }
+        let settle = { (operations: Operations, trips: TripCheck) -> Settled? in
+            let held = try XCTUnwrap(operations.get(key))
+            return await operations.settleHeld(key) { _ in unlockCheck(trips, bike: 7, since: held.at, sentAt: held.sentAt, now: clock.now) }
+        }
+        let ride = { (start: TimeInterval) in
+            TripCheck(ongoing: [], latest: Trip(id: "t", status: "FINISHED", startedAt: sent.addingTimeInterval(start), endedAt: sent.addingTimeInterval(start + 600), bikeNumber: 7))
+        }
+
+        let over = store(InMemoryOperationBacking(), clock)
+        await slept(over)
+        clock.now = answered.addingTimeInterval(Reconcile.historyLag)
+        guard case .done? = try await settle(over, ride(5)) else { return XCTFail("the bike left while the phone slept") }
+        XCTAssertNil(over.get(key))
+
+        let docked = store(InMemoryOperationBacking(), clock)
+        await slept(docked)
+        clock.now = answered.addingTimeInterval(Reconcile.dockWindow - 1)
+        guard case .uncertain? = try await settle(docked, ride(-3600)) else { return XCTFail("the window still runs from the answer") }
+        clock.now = answered.addingTimeInterval(Reconcile.dockWindow)
+        guard case .refused? = try await settle(docked, ride(-3600)) else { return XCTFail("an earlier ride proves nothing") }
+    }
+
     func testAnUnlockIsSettledOnlyByItsBikesTripOrByNoTripAfterTheDockWindow() {
         let since = date("2026-10-29T12:00:00")
         let riding = TripCheck(ongoing: [Trip(id: "t", status: "STARTED", startedAt: since, bikeNumber: 7)], latest: nil)
@@ -299,6 +330,8 @@ final class OperationsTests: XCTestCase {
         XCTAssertEqual(unlockCheck(docked, bike: 7, since: since, now: since.addingTimeInterval(600)), .applied)
         let older = TripCheck(ongoing: [], latest: Trip(id: "t", startedAt: since.addingTimeInterval(-3600), bikeNumber: 7))
         XCTAssertEqual(unlockCheck(older, bike: 7, since: since, now: since.addingTimeInterval(60)), .unknown)
+        XCTAssertEqual(unlockCheck(older, bike: 7, since: since, sentAt: since.addingTimeInterval(-1200), now: since.addingTimeInterval(60)), .unknown, "waking up is not waiting for the dock")
+        XCTAssertEqual(unlockCheck(docked, bike: 7, since: since, sentAt: since.addingTimeInterval(3600), now: since.addingTimeInterval(600)), .applied, "a clock set back never narrows the search")
         XCTAssertEqual(unlockCheck(older, bike: 7, since: since, now: since.addingTimeInterval(Reconcile.dockWindow)), .unchanged)
         XCTAssertEqual(unlockCheck(TripCheck(ongoing: nil, latest: nil), bike: 7, since: since, now: since.addingTimeInterval(3600)), .unknown)
         let unread = TripCheck(ongoing: [], latest: nil, historyRead: false)

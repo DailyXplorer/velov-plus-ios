@@ -265,7 +265,7 @@ struct BikeActionSheet: View {
                         let answer = try await model.service.tripCheck()
                         trip = answer.ongoing?.first { $0.bikeNumber == place.bikeNumber }
                         let bookings = bookingId == nil ? nil : try? await model.service.bookings()
-                        return unlockCheck(answer, bike: place.bikeNumber, since: held.at, now: Date(), booking: bookingId, bookings: bookings)
+                        return unlockCheck(answer, bike: place.bikeNumber, since: held.at, sentAt: held.sentAt, now: Date(), booking: bookingId, bookings: bookings)
                     }
                 }
             }

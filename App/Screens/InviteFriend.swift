@@ -211,8 +211,11 @@ struct InviteFriend: View {
 
     private func retry() {
         guard let operation, let operationKey, verification == .notDebited else { return }
+        let samePrice = operationCost == cost
         model.operations.clear(operationKey, held: operation)
-        confirm()
+        outcome = nil
+        verification = nil
+        if samePrice { confirm() }
     }
 
     private func contact() {

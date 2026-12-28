@@ -280,7 +280,7 @@ public func canRate(_ trip: Trip, now: Date = Date()) -> Bool {
 }
 
 public func normalizePhone(_ raw: String, country: String?) -> String {
-    let compact = raw.filter { !" \t\n.()-".contains($0) && !$0.isWhitespace }
+    let compact = raw.replacing(/^(\s*(?:\+|00)[\d\s.-]*)\(0\)/, with: { $0.output.1 }).filter { !" \t\n.()-".contains($0) && !$0.isWhitespace }
     if compact.hasPrefix("00") { return "+" + compact.dropFirst(2) }
     if country == "FR", compact.wholeMatch(of: /0[1-9]\d{8}/) != nil { return "+33" + compact.dropFirst() }
     return compact

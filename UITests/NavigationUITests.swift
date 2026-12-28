@@ -622,6 +622,21 @@ final class NavigationUITests: XCTestCase {
         shot("contact-after-logout")
     }
 
+    func testTypedCoordinatesAreSentAfterTheConfirmationAndCloseTheForm() {
+        let app = launch("profilePage")
+        let address = app.textFields["Adresse"]
+        XCTAssertTrue(address.waitForExistence(timeout: 30))
+        address.tap()
+        address.typeText(" bis")
+        XCTAssertEqual((address.value as? String)?.contains("bis"), true, "the field takes what is typed")
+        tap(app, "Enregistrer", scroll: true)
+        XCTAssertTrue(visible(app, "Enregistrer les modifications\u{a0}?"), "the change is confirmed first")
+        tap(app, "Confirmer")
+        XCTAssertTrue(address.waitForNonExistence(timeout: 10), "the form closes once the change is accepted")
+        XCTAssertTrue(visible(app, "Compte"))
+        shot("profile-typed")
+    }
+
     func testAnEditedFormAsksBeforeItIsLeft() {
         let app = launch("profilePage")
         XCTAssertTrue(visible(app, "Modifier mes coordonnées", timeout: 30))

@@ -6,7 +6,7 @@ Chaque report vers l’app est un audit complet, écran par écran, pas seulemen
 
 ### Serveur du site
 Le site passe par son propre serveur, l’app parle directement à Vélo’v. Ces messages n’existent donc que sur le site :
-- Les erreurs des routes `/api` (requête invalide) : « Ce déverrouillage n’est pas valide. », « Cette réservation n’est pas valide. », « Cette note n’est pas valide. », « Ce reçu n’est pas valide. », « Ce réglage n’est pas valide. », « Ces coordonnées ne sont pas valides. », « Cet échange n’est pas valide. », « Cette période n’est pas valide. », « Choisissez une station valide. », « Ce numéro de vélo n’est pas valide. », « Ce numéro de station n’est pas valide. », « Ce vélo est introuvable. ».
+- Les erreurs des routes `/api` (requête invalide) : « Ce déverrouillage n’est pas valide. », « Cette invitation n’est pas valide. », « Cette réservation n’est pas valide. », « Cette note n’est pas valide. », « Ce reçu n’est pas valide. », « Ce réglage n’est pas valide. », « Ces coordonnées ne sont pas valides. », « Cet échange n’est pas valide. », « Cette période n’est pas valide. », « Choisissez une station valide. », « Ce numéro de vélo n’est pas valide. », « Ce numéro de station n’est pas valide. », « Ce vélo est introuvable. ».
 - Les demandes de connexion venues de ces routes : « Connectez-vous pour réserver ou déverrouiller. », « Connectez-vous pour modifier votre compte. », « Connectez-vous pour retrouver vos statistiques. », etc.
 - La protection du serveur : « Trop de tentatives de connexion. Réessayez dans une minute. », « Cette action n’est possible que depuis ce site. », « Le service est momentanément indisponible. Réessayez dans un instant. », « Le service ne répond pas. ».
 - Les pannes entre le navigateur et le serveur : « Le serveur ne répond pas. Réessayez dans un instant. », et les phrases d’un résultat incertain, qui commencent par « Le serveur ne répond pas. » ou « La réponse de Vélo’v n’a pas pu être lue. » (« Le serveur ne répond pas. La modification a peut-être été prise en compte. », « La réponse de Vélo’v n’a pas pu être lue. Vos points ont peut-être été débités. », etc.).
@@ -16,10 +16,11 @@ Le site passe par son propre serveur, l’app parle directement à Vélo’v. Ce
 ### Téléphone ou navigateur
 Même phrase, seul l’objet change :
 - Site « Ce navigateur ne peut pas suivre cette action. Rien n’a été envoyé. » / app « Ce téléphone ne peut pas suivre cette action. Rien n’a été envoyé. »
-- Site « Ce navigateur ne peut pas garder le code. Copiez-le maintenant. » / app « Ce téléphone ne peut pas garder le code. Copiez-le maintenant. »
-- Site « Ce navigateur ne peut pas enregistrer le code. Vos points n’ont pas été utilisés. » / app « Ce téléphone ne peut pas enregistrer le code. Vos points n’ont pas été utilisés. »
-- Site « Les codes enregistrés sur ce navigateur n’ont pas pu être lus. » / app « Les codes enregistrés sur ce téléphone n’ont pas pu être lus. »
-- Site « Ce code est enregistré sur ce navigateur. » / app « Ce code est enregistré sur ce téléphone. »
+- Site « Ce navigateur ne peut pas garder votre invitation. Copiez son code maintenant. » / app « Ce téléphone ne peut pas garder votre invitation. Copiez son code maintenant. »
+- Site « Ce navigateur ne peut pas enregistrer votre invitation. Vos points n’ont pas été utilisés. » / app « Ce téléphone ne peut pas enregistrer votre invitation. Vos points n’ont pas été utilisés. »
+- Site « Notez votre code … : ce navigateur ne peut pas le garder. » / app « Notez votre code … : ce téléphone ne peut pas le garder. »
+- Site « Les invitations enregistrées sur ce navigateur n’ont pas pu être lues. » / app « Les invitations enregistrées sur ce téléphone n’ont pas pu être lues. »
+- Site « Elle est enregistrée sur ce navigateur. Prenez un second vélo pendant un trajet pour l’utiliser. » / app « Elle est enregistrée sur ce téléphone. Prenez un second vélo pendant un trajet pour l’utiliser. »
 - Site « La déconnexion est faite sur ce navigateur, mais Vélo’v ne l’a pas encore confirmée. » / app « La déconnexion est faite sur ce téléphone, mais Vélo’v ne l’a pas encore confirmée. »
 - Site « La page a été fermée avant la réponse. L’action a peut-être abouti. » / app « L’app a été fermée avant la réponse. L’action a peut-être abouti. »
 - « Actualisez la page » sur le site devient « actualisez » dans l’app : site « L’offre a changé. Actualisez la page avant de confirmer. » / app « L’offre a changé. Actualisez avant de confirmer. ». Les messages d’un résultat incertain ne donnent que la cause et sont identiques des deux côtés (« Vélo’v ne répond pas. Le vélo est peut-être réservé. ») : la consigne n’apparaît qu’une fois, dans « Le résultat est incertain : vérifiez avant de réessayer. ». Un déverrouillage a la sienne des deux côtés : « Regardez si le vélo est libéré à la borne 2 avant de recommencer. ».
@@ -76,7 +77,7 @@ Ces éléments n’existent que dans l’app :
 - Trajet en cours : « En trajet » puis « Terminé », le chronomètre et « Vélo 20449 ».
 Le bandeau de réservation est identique dans l’app et sur le site : l’horloge et le compte à rebours, la station, le vélo et la borne, puis « Déverrouiller ».
 Avec VoiceOver, la Live Activity se lit en une phrase : « Vélo 20449 réservé, 12 min restantes » ou « Vélo 20449, en trajet depuis 23 min ».
-Le bandeau du trajet en cours est lui aussi identique, en haut de chaque onglet : le vélo dans un cercle blanc, le temps écoulé, l’heure et la station de départ, puis « Trouver une place » et « 15 minutes de plus ».
+Le bandeau du trajet en cours est lui aussi identique, en haut de chaque onglet : le vélo dans un cercle blanc, le temps écoulé, l’heure et la station de départ, puis « Trouver une place » et « 15 minutes de plus ». Avec deux trajets, chacun a le sien, intitulé « Trajet avec le vélo N ».
 
 ### Apparence propre à iOS
 - La barre d’onglets du bas, les boutons Actualiser et Se déconnecter de l’en-tête, la barre de recherche des Stations et ses résultats utilisent le matériau Liquid Glass d’iOS. Le site utilise des surfaces blanches avec un filet. Les pages qui défilent disparaissent sous une bande blanche en haut (barre d’état et barre de navigation), et passent directement sous la barre d’onglets en bas.

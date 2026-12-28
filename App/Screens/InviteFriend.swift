@@ -2,7 +2,7 @@ import SwiftUI
 import UIKit
 import VelovCore
 
-private let storageWarning = "Ce téléphone ne peut pas garder le code. Copiez-le maintenant."
+private let storageWarning = "Ce téléphone ne peut pas garder votre invitation. Copiez son code maintenant."
 
 struct InviteFriend: View {
     enum Verification { case checking, debited, notDebited, unknown, failed }
@@ -21,6 +21,7 @@ struct InviteFriend: View {
 
     private var operationKey: String? { model.operations.digest.map(OperationKey.invite) }
     private var operation: Operations.Entry? { operationKey.flatMap { model.operations.get($0) } }
+    private var converting: Bool { model.operations.digest.map(OperationKey.ticket).flatMap { model.operations.get($0) } != nil }
     private var pending: Bool { operation?.status == .sending }
     private var blocked: Bool { model.operations.sending }
     private var uncertain: Outcome? { operation?.status == .uncertain ? operation?.outcome : nil }
@@ -36,13 +37,13 @@ struct InviteFriend: View {
         VStack(alignment: .leading, spacing: 0) {
             VStack(alignment: .leading, spacing: Space.label) {
                 Text("Inviter un ami").typo(.caps(.label)).foregroundStyle(Palette.inkSoft)
-                Text("Échangez vos points contre un code à offrir à un ami.").typo(.body(.small)).foregroundStyle(Palette.inkSoft)
+                Text("Échangez vos points contre un second vélo pendant votre trajet.").typo(.body(.small)).foregroundStyle(Palette.inkSoft)
                 if cost == nil {
                     Note(text: "L’offre est momentanément indisponible.")
                 } else if let cost, let balance, balance < cost {
                     Note(text: "Il vous manque \(formatNumber(cost - balance)) points.")
                 }
-                PillButton(variant: .secondary, action: open) { ButtonIcon(.ticket); Text(codes.isEmpty ? "Obtenir un code" : "Obtenir un autre code") }
+                PillButton(variant: .secondary, action: open) { ButtonIcon(.ticket); Text(codes.isEmpty ? "Obtenir une invitation" : "Obtenir une autre invitation") }
                     .disabled(operation == nil && !canObtain)
                     .padding(.top, Space.label)
             }
@@ -60,6 +61,7 @@ struct InviteFriend: View {
             try? await Task.sleep(for: .seconds(0.8))
             confirm()
         }
+        .onChange(of: converting) { _, now in if !now { load() } }
         .task(id: copied) {
             guard copied != nil else { return }
             try? await Task.sleep(for: .seconds(2))
@@ -72,7 +74,7 @@ struct InviteFriend: View {
     private var codeList: some View {
         if !codes.isEmpty {
             VStack(alignment: .leading, spacing: Space.label) {
-                Text("Code à transmettre à votre ami").typo(.caps(.label)).foregroundStyle(Palette.inkSoft)
+                Text(codes.count > 1 ? "Invitations en réserve" : "Invitation en réserve").typo(.caps(.label)).foregroundStyle(Palette.inkSoft)
                 ForEach(codes, id: \.code) { entry in
                     HStack(spacing: Space.cards) {
                         Text(entry.code).typo(.label(.lead)).foregroundStyle(Palette.ink).textSelection(.enabled)
@@ -80,22 +82,23 @@ struct InviteFriend: View {
                         PillButton(variant: .secondary, action: { copy(entry.code) }) { ButtonIcon(.copy); Text(copied == entry.code ? "Copié" : "Copier") }
                     }
                 }
-                Note(text: codes.count > 1 ? "Ces codes sont enregistrés sur ce téléphone." : "Ce code est enregistré sur ce téléphone.")
+                Note(text: codes.count > 1 ? "Elles sont enregistrées sur ce téléphone. Prenez un second vélo pendant un trajet pour en utiliser une."
+                    : "Elle est enregistrée sur ce téléphone. Prenez un second vélo pendant un trajet pour l’utiliser.")
             }
         }
     }
 
     private var sheet: some View {
         let created = shown?.ok == true
-        return ConfirmScaffold(title: created ? "Votre code" : "Obtenir un code\u{a0}?", closeDisabled: blocked, close: { close() }) {
-            if !created { Text("\(formatNumber(cost ?? 0)) points sont débités dès la création du code, même s’il n’est jamais utilisé.") }
+        return ConfirmScaffold(title: created ? "Votre invitation" : "Obtenir une invitation\u{a0}?", closeDisabled: blocked, close: { close() }) {
+            if !created { Text("\(formatNumber(cost ?? 0)) points sont débités tout de suite, même si l’invitation n’est jamais utilisée.") }
         } extra: {
             if verification == .debited {
-                FormError("Vos points ont été débités, mais aucun code n’a été reçu. Contactez le service client pour le récupérer.")
+                FormError("Vos points ont été débités, mais aucune invitation n’a été reçue. Contactez le service client pour la récupérer.")
             } else if let shown {
                 VStack(alignment: .leading, spacing: 0) {
                     if shown.ok {
-                        Text("Votre code est prêt. Copiez-le pour l’envoyer à votre ami.").typo(.body(.lead)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
+                        Text("Votre invitation est prête.").typo(.body(.lead)).foregroundStyle(Palette.ink).fixedSize(horizontal: false, vertical: true)
                     } else {
                         FailureBlock(message: shown.message ?? "Le code n’a pas pu être créé.", uncertain: shown.isUncertain)
                     }
@@ -128,7 +131,7 @@ struct InviteFriend: View {
             codes = try PromoStore.read(model.promoBacking, key: key)
             self.key = key
         } catch {
-            warning = "Les codes enregistrés sur ce téléphone n’ont pas pu être lus."
+            warning = "Les invitations enregistrées sur ce téléphone n’ont pas pu être lues."
         }
     }
 
@@ -146,7 +149,7 @@ struct InviteFriend: View {
     private func confirm() {
         guard let cost, let key, let operationKey, canObtain else { return }
         do { _ = try PromoStore.prepare(model.promoBacking, key: key) } catch {
-            warning = "Ce téléphone ne peut pas enregistrer le code. Vos points n’ont pas été utilisés."
+            warning = "Ce téléphone ne peut pas enregistrer votre invitation. Vos points n’ont pas été utilisés."
             return
         }
         Haptics.confirm()

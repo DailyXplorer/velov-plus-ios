@@ -63,8 +63,25 @@ enum SampleData {
         ],
         trips: trips, ongoing: [], bookings: 0, updatedAt: now, warnings: [])
 
+    static let rideId = "ride"
+    static let promoCode = "EXEMPLE-0000"
+
+    static func promos(_ screen: SnapshotScreen?) -> InMemoryPromoBacking {
+        let backing = InMemoryPromoBacking()
+        guard let screen, [.secondCode, .secondUnsure, .secondRefused, .secondSent, .secondMaxed].contains(screen) else { return backing }
+        _ = try? PromoStore.save(backing, key: PromoStore.key(account: dashboard.profile.email), code: promoCode)
+        return backing
+    }
+
+    static var secondRide: Trip {
+        var trip = ride(startedAt: ago(4 / 60))
+        trip.id = "ride-2"
+        trip.bikeNumber = 14210
+        return trip
+    }
+
     static func ride(startedAt: Date) -> Trip {
-        Trip(id: "ride", startedAt: startedAt, endedAt: nil, startStation: byNumber[2002]!.name, endStation: nil,
+        Trip(id: rideId, startedAt: startedAt, endedAt: nil, startStation: byNumber[2002]!.name, endStation: nil,
              startStationNumber: 2002, endStationNumber: nil, startStand: 2, endStand: nil, distance: nil, bikeNumber: 20449, bikeType: .electrical,
              duration: nil, price: nil, fullPrice: nil, discount: 0, pointsEarned: 0, pointsSpent: 0, litigious: false, isRated: nil,
              token: nil, origin: 4)
@@ -179,6 +196,7 @@ struct SampleService: VelovService {
         if screen == .bigBalance { data.rewards.balance = 128_450; data.rewards.total = 254_300 }
         guard riding else { return data }
         data.ongoing = [SampleData.ride(startedAt: SampleData.ago(screen == .ongoingLong ? 83 / 60 : 23 / 60))]
+        if screen == .secondBanners { data.ongoing?.append(SampleData.secondRide) }
         return data
     }
     func stations() async throws -> StationData {
@@ -213,9 +231,24 @@ struct SampleService: VelovService {
         if screen == .bookRefused { return (bookingOutcome(httpStatus: 409, code: "booking.exception.bike.already.reserved", detail: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200), SampleData.booking(bike: bikeNumber, minutesLeft: 15))
     }
-    func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
+    func invitation() async throws -> InvitationStatus {
+        account()
+        if screen == .secondFailed { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
+        return InvitationStatus(riding: true, ready: screen == .secondReady, cost: 50, balance: screen == .secondShort ? 38 : 85)
+    }
+    func spendInvitation(code: String) async throws -> InvitationResult {
         account()
         await pause()
+        if screen == .secondUnsure { return InvitationResult(outcome: lost(Messages.ticketNoAnswer), converted: false) }
+        if screen == .secondRefused {
+            return InvitationResult(outcome: .refusal("local.invitation.refused", "Vélo’v n’a pas accepté cette invitation. Elle reste enregistrée."), converted: false)
+        }
+        return InvitationResult(outcome: Outcome(ok: true, httpStatus: 200), converted: true)
+    }
+    func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int, second: Bool) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
+        account()
+        await pause()
+        if screen == .secondMaxed, !second { return (releaseOutcome(httpStatus: 400, code: Messages.maxBikes, detail: nil, transactionState: nil), nil) }
         if screen == .unlockLate || screen == .unlockLateEnded { try? await Task.sleep(for: .seconds(61)) }
         if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked || screen == .unlockEnded || screen == .unlockRefuted { return (lost(Messages.unlockNoAnswer), nil) }
         if screen == .unlockRefused || screen == .stationsLate { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
@@ -263,11 +296,13 @@ struct SampleService: VelovService {
     func setAutoRenewal(subscriptionId: String, autoRenewal: Bool) async throws -> AutoRenewalResult {
         AutoRenewalResult(outcome: Outcome(ok: true, httpStatus: 200), autoRenewal: autoRenewal, autoRenewalAllowed: true, verified: true)
     }
-    func requestExtraTime(stationNumber: Int) async throws -> Outcome {
+    func requestExtraTime(stationNumber: Int, tripId: String) async throws -> Outcome {
         screen == .viaUncertain ? lost(Messages.viaNoAnswer) : Outcome(ok: true, httpStatus: 200, transactionState: "OK")
     }
     func contactSupport(_ body: ContactBody) async throws -> Outcome {
         screen == .contactUncertain ? lost(Messages.contactNoAnswer) : Outcome(ok: true, httpStatus: 200)
     }
-    func consumePromoCode(expectedCost: Int) async throws -> PromoResult { PromoResult(outcome: Outcome(ok: true, httpStatus: 200), promoCode: "EXEMPLE-0000") }
+    func consumePromoCode(expectedCost: Int) async throws -> PromoResult {
+        screen == .secondHeld ? PromoResult(outcome: lost(Messages.promoNoAnswer), promoCode: nil) : PromoResult(outcome: Outcome(ok: true, httpStatus: 200), promoCode: SampleData.promoCode)
+    }
 }

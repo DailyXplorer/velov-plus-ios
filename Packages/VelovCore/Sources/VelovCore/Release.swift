@@ -43,12 +43,14 @@ private func answer<T: Sendable>(within limit: TimeInterval, _ read: @escaping @
 
 private let notAboutTheBike: Set<String> = [
     "local.unavailable", "local.no.subscription", "bookings.exception.not.authorized",
-    "trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",
+    Messages.maxBikes, "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",
     "kiwi.exception.customer.insuffisant.right", "kiwi.exception.customer.paymentmode.not.valid"
 ]
 
 extension Outcome {
     public var allowsSameBike: Bool {
-        [Messages.notApplied, Messages.sessionRefused, Messages.sessionExpired].contains(message) || code.map(notAboutTheBike.contains) == true
+        [Messages.notApplied, Messages.sessionRefused, Messages.sessionExpired].contains(message) || code.map { code in
+            notAboutTheBike.contains(code) || ["local.invitation.", "local.promo.", "rewards."].contains(where: code.hasPrefix)
+        } == true
     }
 }

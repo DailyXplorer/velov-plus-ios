@@ -24,11 +24,13 @@ La page Stations montre toutes les stations sur une carte, avec une recherche, d
 
 Depuis la fiche d’un vélo, on peut le réserver (10 points pour le garder 15 minutes) ou le déverrouiller. Après un déverrouillage, l’app affiche la borne, le vélo et les secondes qui restent pour appuyer sur le bouton de la borne. Une réservation en cours apparaît dans un bandeau de l’app, et aussi sur l’écran verrouillé et dans la Dynamic Island grâce à une Activité en direct qui affiche le compte à rebours. Une fois le vélo déverrouillé, une autre Activité en direct affiche le temps écoulé, la station de départ et le numéro du vélo. Pendant le trajet, le bandeau de l’app ouvre la carte des places libres.
 
+Quand un trajet est déjà en cours, déverrouiller un second vélo utilise une invitation : celle qui est en réserve, sinon une nouvelle contre des points. Chaque trajet a ensuite son propre bandeau et sa propre Activité en direct.
+
 Pendant un trajet, l’app surveille le retour du vélo tant qu’elle est ouverte. Quand le vélo est raccroché, une fiche « Trajet terminé » résume le trajet et propose de noter le vélo. Si la station d’arrivée est pleine, « 15 minutes de plus » permet de demander du temps supplémentaire pour rejoindre une autre station.
 
 La page Trajets liste l’historique avec le détail de chaque trajet, et la page Statistiques en tire des chiffres sur une période au choix : temps passé à vélo, distance estimée, CO₂ évité, dépenses, horaires de départ et stations les plus utilisées. La page Points détaille les gains et les dépenses.
 
-La page Compte permet de modifier ses coordonnées, de gérer le renouvellement automatique de l’abonnement, de télécharger ses justificatifs en PDF, d’écrire au service client et d’échanger des points contre un code d’invitation à offrir.
+La page Compte permet de modifier ses coordonnées, de gérer le renouvellement automatique de l’abonnement, de télécharger ses justificatifs en PDF et d’écrire au service client. La page Points permet d’échanger des points contre une invitation, qui donne un second vélo pendant un trajet.
 
 ## Sans compte
 
@@ -40,7 +42,7 @@ Une action qui modifie le compte (réserver, déverrouiller, noter, modifier son
 
 Quand le résultat est incertain (pas de réponse, délai dépassé, erreur 5xx, erreur sans code), la feuille n’offre plus que « Fermer » et prévient que le résultat est incertain, pour qu’on vérifie l’état réel avant de recommencer. Le statut et le code renvoyés par le serveur ne s’affichent pas : ils restent dans le Journal technique de la page Compte. Seul un refus certain permet de confirmer à nouveau.
 
-Les lectures, elles, sont réessayées au plus trois fois et seulement sur les erreurs 502, 503 et 504 de la passerelle, jamais après un délai dépassé. Un code d’invitation obtenu contre des points est enregistré sur le téléphone avant toute autre chose, car il est la seule preuve du débit.
+Les lectures, elles, sont réessayées au plus trois fois et seulement sur les erreurs 502, 503 et 504 de la passerelle, jamais après un délai dépassé. Un code d’invitation obtenu contre des points est enregistré sur le téléphone avant toute autre chose, car il est la seule preuve du débit. Il n’en sort qu’une fois changé en ticket.
 
 Le fichier [DECISIONS.md](DECISIONS.md) détaille ces règles et les choix de conception.
 

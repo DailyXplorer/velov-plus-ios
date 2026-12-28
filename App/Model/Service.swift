@@ -17,7 +17,9 @@ protocol VelovService: Sendable {
     func rewardLedger() async throws -> RewardLedger
 
     func book(stationNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, booking: Booking?)
-    func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?)
+    func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int, second: Bool) async throws -> (outcome: Outcome, ongoing: [Trip]?)
+    func invitation() async throws -> InvitationStatus
+    func spendInvitation(code: String) async throws -> InvitationResult
     func watchUnlock(bikeNumber: Int) async throws -> Trip?
     func tripCheck() async throws -> TripCheck
     func rate(tripId: String, bikeNumber: Int, vote: RateVote) async throws -> Outcome
@@ -26,7 +28,7 @@ protocol VelovService: Sendable {
     func receipt(subscriptionId: String, periodId: String) async throws -> (outcome: Outcome, filename: String?, pdf: Data?)
     func updateProfile(_ body: ProfileBody) async throws -> Outcome
     func setAutoRenewal(subscriptionId: String, autoRenewal: Bool) async throws -> AutoRenewalResult
-    func requestExtraTime(stationNumber: Int) async throws -> Outcome
+    func requestExtraTime(stationNumber: Int, tripId: String) async throws -> Outcome
     func contactSupport(_ body: ContactBody) async throws -> Outcome
     func consumePromoCode(expectedCost: Int) async throws -> PromoResult
 }
@@ -61,9 +63,11 @@ final class LiveService: VelovService {
     func book(stationNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, booking: Booking?) {
         try await api.book(try await writer(), stationNumber: stationNumber, bikeNumber: bikeNumber)
     }
-    func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
-        try await api.unlock(try await writer(), stationNumber: stationNumber, standNumber: standNumber, bikeNumber: bikeNumber)
+    func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int, second: Bool) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
+        try await api.unlock(try await writer(), stationNumber: stationNumber, standNumber: standNumber, bikeNumber: bikeNumber, second: second)
     }
+    func invitation() async throws -> InvitationStatus { try await api.invitation(try await identity()) }
+    func spendInvitation(code: String) async throws -> InvitationResult { try await api.spendInvitation(try await writer(), code: code) }
     func watchUnlock(bikeNumber: Int) async throws -> Trip? { try await api.watchUnlock(try await identity(), bikeNumber: bikeNumber) }
     func tripCheck() async throws -> TripCheck { try await api.tripCheck(try await identity()) }
     func rate(tripId: String, bikeNumber: Int, vote: RateVote) async throws -> Outcome {
@@ -78,7 +82,9 @@ final class LiveService: VelovService {
     func setAutoRenewal(subscriptionId: String, autoRenewal: Bool) async throws -> AutoRenewalResult {
         try await api.setAutoRenewal(try await writer(), subscriptionId: subscriptionId, autoRenewal: autoRenewal)
     }
-    func requestExtraTime(stationNumber: Int) async throws -> Outcome { try await api.requestExtraTime(try await writer(), stationNumber: stationNumber) }
+    func requestExtraTime(stationNumber: Int, tripId: String) async throws -> Outcome {
+        try await api.requestExtraTime(try await writer(), stationNumber: stationNumber, tripId: tripId)
+    }
     func contactSupport(_ body: ContactBody) async throws -> Outcome { try await api.contactSupport(try await writer(), body) }
     func consumePromoCode(expectedCost: Int) async throws -> PromoResult { try await api.consumePromoCode(try await writer(), expectedCost: expectedCost) }
 }

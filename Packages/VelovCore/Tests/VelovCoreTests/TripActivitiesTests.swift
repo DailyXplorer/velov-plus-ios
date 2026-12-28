@@ -119,15 +119,46 @@ final class TripActivitiesTests: XCTestCase {
         XCTAssertEqual(host.ended.map(\.dismissAt), [clock.addingTimeInterval(300)])
     }
 
-    func testANewTripReplacesTheActivityOfAnEarlierOneSoNeverTwoRun() {
+    func testATripMissingFromTheListEndsItsActivityAtOnce() {
         activities.observed([ongoing("t1", minutesAgo: 40)])
         activities.observed([ongoing("t2", minutesAgo: 2)])
         XCTAssertEqual(host.ended.map(\.id), ["act-1"])
         XCTAssertEqual(host.ended.first?.ride.endedAt, clock)
         XCTAssertEqual(host.rides.map(\.ride.tripId), ["t2"])
+    }
+
+    func testTwoTripsRunTwoActivitiesAndEachEndsAlone() {
+        activities.observed([ongoing("t1", minutesAgo: 40)])
+        activities.unlocked(Ride(tripId: nil, startedAt: clock, station: "Bellecour", bikeNumber: 11872))
+        XCTAssertEqual(host.rides.map(\.ride.tripId), ["t1", nil], "the second bike leaves the first trip alone")
+        clock.addTimeInterval(20)
+        activities.observed([ongoing("t1", minutesAgo: 40)])
+        XCTAssertTrue(host.ended.isEmpty, "the second trip may take two minutes to be listed")
+        var second = ongoing("t2", minutesAgo: 0)
+        second.bikeNumber = 11872
+        activities.observed([second, ongoing("t1", minutesAgo: 40)])
+        XCTAssertEqual(host.rides.map(\.ride.tripId), ["t1", "t2"])
+        XCTAssertEqual(host.started.count, 2)
+        activities.observed([second])
+        XCTAssertEqual(host.ended.map(\.id), ["act-1"])
+        XCTAssertEqual(host.rides.map(\.ride.tripId), ["t2"])
+    }
+
+    func testASecondBikeNeverTakenLosesItsActivityAfterTheGrace() {
+        activities.observed([ongoing("t1", minutesAgo: 40)])
+        activities.unlocked(Ride(tripId: nil, startedAt: clock, station: "Bellecour", bikeNumber: 11872))
+        activities.finished(ongoing("t0", minutesAgo: 5))
+        XCTAssertEqual(host.rides.count, 2, "another bike coming back says nothing about this one")
+        clock.addTimeInterval(DockWatch.unlockGrace)
+        activities.observed([ongoing("t1", minutesAgo: 42)])
+        XCTAssertEqual(host.rides.map(\.ride.tripId), ["t1"])
+    }
+
+    func testUnlockingTheSameBikeAgainRestartsItsActivity() {
         activities.unlocked(placeRide())
-        XCTAssertEqual(host.rides.map(\.ride.tripId), [nil])
-        XCTAssertEqual(host.started.count, 3)
+        clock.addTimeInterval(70)
+        activities.unlocked(placeRide())
+        XCTAssertEqual(host.rides.map(\.ride.startedAt), [clock])
     }
 
     func testTheLaunchEndsStaleActivitiesAtOnceAndKeepsFreshOnes() {

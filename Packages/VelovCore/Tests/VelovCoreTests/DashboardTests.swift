@@ -75,6 +75,7 @@ final class DashboardTests: XCTestCase {
         let data = try await VelovAPI(transport: server.transport, pause: noPause).dashboard(identity)
         XCTAssertNil(data.rewards.balance)
         XCTAssertNil(data.rewards.autoSpend)
+        XCTAssertNil(data.rewards.movements, "an unreadable history is not an empty one")
         XCTAssertNil(data.trips)
         XCTAssertEqual(data.subscription, .unavailable)
         XCTAssertEqual(Set(data.warnings), [

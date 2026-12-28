@@ -203,7 +203,7 @@ struct SampleService: VelovService {
     func forgetStats() async {}
     func rewardLedger() async throws -> RewardLedger {
         account()
-        return RewardLedger(movements: SampleData.dashboard.rewards.movements, complete: true)
+        return RewardLedger(movements: SampleData.dashboard.rewards.movements ?? [], complete: true)
     }
 
     func book(stationNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, booking: Booking?) {

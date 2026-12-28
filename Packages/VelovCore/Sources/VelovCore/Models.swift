@@ -87,9 +87,9 @@ public struct Rewards: Equatable, Sendable {
     public var balance: Double?
     public var total: Double?
     public var autoSpend: Bool?
-    public var movements: [RewardMovement]
+    public var movements: [RewardMovement]?
     public var rules: [RewardRule]
-    public init(balance: Double?, total: Double?, autoSpend: Bool?, movements: [RewardMovement], rules: [RewardRule]) {
+    public init(balance: Double?, total: Double?, autoSpend: Bool?, movements: [RewardMovement]?, rules: [RewardRule]) {
         self.balance = balance; self.total = total; self.autoSpend = autoSpend; self.movements = movements; self.rules = rules
     }
 }

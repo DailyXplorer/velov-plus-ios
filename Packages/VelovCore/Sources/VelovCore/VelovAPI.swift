@@ -226,7 +226,7 @@ public func assembleDashboard(_ parts: DashboardParts, warnings: [String], now: 
                           zipCode: text("zipCode"), city: text("city"), country: text("country"), favorites: favorites)
 
     let rewardsValue = parts.rewards.flatMap { $0["balance"]?.number != nil ? $0 : nil }
-    let movements = (parts.movements?["content"]?.array ?? []).compactMap(rewardMovement)
+    let movements = parts.movements?["content"]?.array?.compactMap(rewardMovement)
     let rules = (parts.rules ?? []).compactMap { rule -> RewardRule? in
         guard rule["enable"]?.bool == true, let name = rule["name"]?.string, let label = Messages.rewardReasons[name], let points = rule["reward"]?.number else { return nil }
         return RewardRule(name: name, label: label, points: points, kind: rule["type"]?.string == "RULE" ? .earn : .spend)

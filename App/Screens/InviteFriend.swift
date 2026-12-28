@@ -187,7 +187,7 @@ struct InviteFriend: View {
 
     private func verify() {
         guard let operation, operation.status == .uncertain, let operationKey, verification != .checking else { return }
-        let before = DebitBefore(at: operation.at, cost: operationCost)
+        let before = DebitBefore(at: operation.at, cost: operationCost, sentAt: operation.sentAt)
         verification = .checking
         let model = model
         Task {

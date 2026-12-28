@@ -70,6 +70,7 @@ public final class Operations {
         public var at: Date
         public var outcome: Outcome?
         public var meta: [String: String]
+        public var sentAt: Date?
 
         var scrubbed: Entry {
             var entry = self
@@ -178,7 +179,7 @@ public final class Operations {
     public func finish(_ key: String, _ outcome: Outcome) {
         let owner = running.removeValue(forKey: key) ?? digest
         let entry = (owner == digest ? memory[key] : nil) ?? saved(owner)?[key]
-        let next = outcome.ok || !outcome.isUncertain ? nil : Entry(status: .uncertain, at: now(), outcome: outcome, meta: entry?.meta ?? [:])
+        let next = outcome.ok || !outcome.isUncertain ? nil : Entry(status: .uncertain, at: now(), outcome: outcome, meta: entry?.meta ?? [:], sentAt: entry?.at)
         try? write(key, next, required: false, owner: owner)
         changed()
     }

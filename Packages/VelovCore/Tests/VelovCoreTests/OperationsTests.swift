@@ -438,6 +438,34 @@ final class OperationsTests: XCTestCase {
         XCTAssertEqual(inviteDebit(before, ledger: ledger([credit, older], true), now: late), .notDebited)
     }
 
+    func testAnInviteAnsweredAfterALongSleepIsCheckedFromTheMomentItWasSent() async throws {
+        let clock = Clock()
+        let sent = clock.now
+        let backing = InMemoryOperationBacking()
+        let run = await store(backing, clock).runOnce("invite:x", meta: ["cost": "200"]) {
+            clock.now = sent.addingTimeInterval(20 * 60)
+            return self.lost
+        }
+        XCTAssertEqual(run, .finished(lost))
+        let held = try XCTUnwrap(store(backing, clock).get("invite:x"))
+        XCTAssertEqual(held.at, sent.addingTimeInterval(20 * 60))
+        let before = DebitBefore(at: held.at, cost: 200, sentAt: held.sentAt)
+        let late = held.at.addingTimeInterval(Reconcile.historyLag)
+        let debit = RewardMovement(id: "m", date: sent.addingTimeInterval(2), label: "Invitation d’un proche", amount: -200)
+        XCTAssertEqual(inviteDebit(before, ledger: RewardLedger(movements: [debit], complete: true), now: late), .debited, "the phone slept, the points left on time")
+        let none = RewardLedger(movements: [], complete: true)
+        XCTAssertEqual(inviteDebit(before, ledger: none, now: late.addingTimeInterval(-1)), .unknown, "the lag still runs from the answer, the request may have left on waking")
+        XCTAssertEqual(inviteDebit(before, ledger: none, now: late), .notDebited)
+    }
+
+    func testAnInviteKeptByAnOlderVersionOrSentWithAClockSetBackIsCheckedFromItsAnswer() throws {
+        let at = date("2026-10-29T12:00:00")
+        XCTAssertEqual(DebitBefore(at: at, cost: 50).sentAt, at)
+        XCTAssertEqual(DebitBefore(at: at, cost: 50, sentAt: at.addingTimeInterval(60)).sentAt, at, "a clock set back never narrows the search")
+        let older = Data(#"{"status":"uncertain","at":0,"meta":{"cost":"50"}}"#.utf8)
+        XCTAssertNil(try JSONDecoder().decode(Operations.Entry.self, from: older).sentAt)
+    }
+
     func testAManualRefreshWaitsForTheOneInFlightAndFiveSeconds() {
         let clock = Clock()
         let gate = RefreshGate(now: { clock.now })

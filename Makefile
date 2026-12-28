@@ -9,7 +9,7 @@ DERIVED := $(HOME)/Library/Developer/Xcode/DerivedData/VelovCompagnon-make
 DEVICE := $(VELOV_DEVICE)
 SIM_NAME := Velov iPhone 17 Pro
 SIM_TYPE := com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro
-APP_DEVICE := $(DERIVED)/Build/Products/Debug-iphoneos/VelovCompagnon.app
+APP_DEVICE := $(DERIVED)/Build/Products/Release-iphoneos/VelovCompagnon.app
 LOG := $(DERIVED)/logs
 
 .PHONY: project assets build build-unsigned build-sim test smoke install snapshots clean local-config
@@ -26,9 +26,10 @@ local-config:
 	@test -f Local.xcconfig || { echo "Local.xcconfig manquant : copiez Local.example.xcconfig et renseignez DEVELOPMENT_TEAM et VELOV_DEVICE."; exit 1; }
 	@test -n "$(DEVICE)" || { echo "VELOV_DEVICE manquant dans Local.xcconfig."; exit 1; }
 
+# Release : c’est la version utilisée au quotidien sur l’iPhone, et Debug n’est pas optimisée.
 build: local-config project
 	mkdir -p $(LOG)
-	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Debug -destination 'id=$(DEVICE)' \
+	xcodebuild -project $(PROJECT) -scheme $(SCHEME) -configuration Release -destination 'id=$(DEVICE)' \
 	  -derivedDataPath $(DERIVED) -allowProvisioningUpdates build 2>&1 | tee $(LOG)/build.log | grep -E "error:|warning:|BUILD" ; \
 	  exit $${pipestatus[1]}
 

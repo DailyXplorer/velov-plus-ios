@@ -4,15 +4,18 @@ private let utc = TimeZone(identifier: "UTC")!
 private let paris = TimeZone(identifier: "Europe/Paris")!
 private let french = Locale(identifier: "fr_FR")
 
-private var utcCalendar: Calendar {
+// Créés une seule fois : l’historique lit plusieurs dates par trajet, et compiler le motif coûtait bien plus que le lire.
+private let utcCalendar: Calendar = {
     var calendar = Calendar(identifier: .gregorian)
     calendar.timeZone = utc
     return calendar
-}
+}()
+private let dayPattern = /\d{4}-\d{2}-\d{2}/
+private let instantPattern = /(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))?/
 
 public func utcDate(_ value: String?) -> String? {
     guard let value, !value.isEmpty else { return nil }
-    if value.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) != nil {
+    if value.wholeMatch(of: dayPattern) != nil {
         return calendarDay(value) != nil ? value : nil
     }
     guard let date = instant(value) else { return nil }
@@ -21,7 +24,7 @@ public func utcDate(_ value: String?) -> String? {
 
 public func cyclocityDate(_ value: String?) -> Date? {
     guard let value, !value.isEmpty else { return nil }
-    if value.wholeMatch(of: /\d{4}-\d{2}-\d{2}/) != nil { return calendarDay(value) }
+    if value.wholeMatch(of: dayPattern) != nil { return calendarDay(value) }
     return instant(value)
 }
 
@@ -40,16 +43,14 @@ private func calendarDay(_ value: String) -> Date? {
 
 private func validDate(year: Int, month: Int, day: Int, hour: Int, minute: Int, second: Int) -> Date? {
     let components = DateComponents(year: year, month: month, day: day, hour: hour, minute: minute, second: second)
-    let calendar = utcCalendar
-    guard let date = calendar.date(from: components) else { return nil }
-    let back = calendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
+    guard let date = utcCalendar.date(from: components) else { return nil }
+    let back = utcCalendar.dateComponents([.year, .month, .day, .hour, .minute, .second], from: date)
     guard back.year == year, back.month == month, back.day == day, back.hour == hour, back.minute == minute, back.second == second else { return nil }
     return date
 }
 
 private func instant(_ value: String) -> Date? {
-    let pattern = /(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})(?::(\d{2})(?:\.(\d+))?)?(Z|([+-])(\d{2}):?(\d{2}))?/
-    guard let match = value.wholeMatch(of: pattern) else { return nil }
+    guard let match = value.wholeMatch(of: instantPattern) else { return nil }
     let output = match.output
     guard let date = validDate(year: Int(output.1)!, month: Int(output.2)!, day: Int(output.3)!, hour: Int(output.4)!, minute: Int(output.5)!, second: output.6.map { Int($0)! } ?? 0) else { return nil }
     var milliseconds = 0.0

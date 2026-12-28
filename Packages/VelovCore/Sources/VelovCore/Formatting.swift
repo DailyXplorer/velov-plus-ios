@@ -2,8 +2,12 @@ import Foundation
 
 private let french = Locale(identifier: "fr_FR")
 
+// Créés une seule fois : la lecture des stations met en forme plus de 400 noms d’affilée.
+private let stationNumberPattern = /^\d+\s*[-–\/]\s*/
+private let stationDistrictPattern = /^(?i)lyon\s*\(?\s*0?\d{1,2}\s*\)?\s*[-–]\s*/
+
 public func stationTitle(_ name: String) -> String {
-    let stripped = name.replacing(/^\d+\s*[-–\/]\s*/, with: "").replacing(/^(?i)lyon\s*\(?\s*0?\d{1,2}\s*\)?\s*[-–]\s*/, with: "")
+    let stripped = name.replacing(stationNumberPattern, with: "").replacing(stationDistrictPattern, with: "")
     var characters = Array(stripped.lowercased(with: french))
     let openers: Set<Character> = ["/", "(", "-", "’", "'"]
     for index in characters.indices where characters[index].isLetter {
@@ -20,25 +24,48 @@ public func stationTitle(_ name: String) -> String {
     return String(characters)
 }
 
-private func numberFormatter(_ configure: (NumberFormatter) -> Void) -> NumberFormatter {
-    let formatter = NumberFormatter()
-    formatter.locale = french
-    formatter.groupingSeparator = "\u{00A0}"
-    formatter.currencyGroupingSeparator = "\u{00A0}"
-    configure(formatter)
-    return formatter
+// Un formateur coûte bien plus à créer qu’à utiliser, et les listes en demandent plusieurs par ligne à chaque affichage :
+// chacun est donc gardé, un par style. Le verrou couvre aussi les appels hors du fil principal (Journal technique).
+private final class NumberFormatters: @unchecked Sendable {
+    enum Style: Hashable { case euros, decimal(minimum: Int, maximum: Int) }
+
+    private var formatters: [Style: NumberFormatter] = [:]
+    private let lock = NSLock()
+
+    func string(_ value: Double, _ style: Style) -> String? {
+        lock.withLock {
+            let formatter = formatters[style] ?? make(style)
+            formatters[style] = formatter
+            return formatter.string(from: NSNumber(value: value))
+        }
+    }
+
+    private func make(_ style: Style) -> NumberFormatter {
+        let formatter = NumberFormatter()
+        formatter.locale = french
+        formatter.groupingSeparator = "\u{00A0}"
+        formatter.currencyGroupingSeparator = "\u{00A0}"
+        switch style {
+        case .euros:
+            formatter.numberStyle = .currency
+            formatter.currencyCode = "EUR"
+        case .decimal(let minimum, let maximum):
+            formatter.numberStyle = .decimal
+            formatter.maximumFractionDigits = maximum
+            formatter.minimumFractionDigits = minimum
+        }
+        return formatter
+    }
 }
 
+private let numberFormatters = NumberFormatters()
+
 public func formatPrice(_ cents: Double) -> String {
-    numberFormatter { $0.numberStyle = .currency; $0.currencyCode = "EUR" }.string(from: NSNumber(value: cents / 100)) ?? "\(cents / 100) €"
+    numberFormatters.string(cents / 100, .euros) ?? "\(cents / 100) €"
 }
 
 public func formatNumber(_ value: Double, maximumFractionDigits: Int = 3, minimumFractionDigits: Int = 0) -> String {
-    numberFormatter {
-        $0.numberStyle = .decimal
-        $0.maximumFractionDigits = maximumFractionDigits
-        $0.minimumFractionDigits = minimumFractionDigits
-    }.string(from: NSNumber(value: value)) ?? String(value)
+    numberFormatters.string(value, .decimal(minimum: minimumFractionDigits, maximum: maximumFractionDigits)) ?? String(value)
 }
 
 public func formatNumber(_ value: Int) -> String {

@@ -17,28 +17,33 @@ struct StationMapView: View {
                                                                   span: MKCoordinateSpan(latitudeDelta: 0.022, longitudeDelta: 0.022)))
 
     @State private var zone: CGRect = .zero
-    @State private var covered: Set<String> = []
+    @State private var pins = PinStates()
+
+    private var pinned: [Station] {
+        let shown = stations.filter { $0.open || $0.id == selected }
+        // Une carte figée ne montrera jamais les autres stations : inutile de fabriquer leurs épingles.
+        // La région demandée tient dans la carte, qui montre donc plus large qu’elle : à Lyon, un degré de longitude est
+        // un tiers plus court qu’un degré de latitude, et la carte de l’accueil est plus large que haute.
+        guard !interactive, let region = camera.region else { return shown }
+        let center = region.center, span = region.span
+        return shown.filter { abs($0.lat - center.latitude) < span.latitudeDelta * 0.75 && abs($0.lon - center.longitude) < span.longitudeDelta * 1.25 }
+    }
 
     var body: some View {
+        // Rangée hors des épingles : une closure neuve à chaque passage les ferait toutes reconstruire.
+        let _ = { pins.onSelect = onSelect }()
         MapReader { proxy in
             Map(position: $camera, interactionModes: interactive ? [.pan, .zoom] : []) {
-                ForEach(stations.filter { $0.id == selected || ($0.open && !covered.contains($0.id)) }) { station in
-                    Annotation(station.name, coordinate: CLLocationCoordinate2D(latitude: station.lat, longitude: station.lon), anchor: .center) {
-                        Button { onSelect(station.id) } label: { StationPin(total: metric.count(station), metric: metric, selected: selected == station.id) }
-                            .buttonStyle(.plain)
-                            .accessibilityLabel(metric.label(station))
-                            .accessibilityAddTraits(selected == station.id ? .isSelected : [])
-                    }
-                    .annotationTitles(.hidden)
-                }
+                StationPins(stations: pinned, metric: metric, interactive: interactive, states: pins)
                 if showsUser {
                     UserAnnotation { UserDot() }
                 }
             }
             .onGeometryChange(for: CGRect.self, of: { MapAttribution.zone($0) }) { zone = $0 }
-            .onMapCameraChange(frequency: .onEnd) { covered = covering(proxy) }
-            .onChange(of: zone) { covered = covering(proxy) }
-            .onChange(of: stations.map(\.id)) { covered = covering(proxy) }
+            .onMapCameraChange(frequency: .onEnd) { cover(proxy) }
+            .onChange(of: zone) { cover(proxy) }
+            .onChange(of: stations.map(\.id)) { cover(proxy) }
+            .onChange(of: selected, initial: true) { pins.select(selected) }
             .mapStyle(.standard(elevation: .flat, emphasis: .muted, pointsOfInterest: .excludingAll, showsTraffic: false))
             .mapControls {}
             .safeAreaPadding(.horizontal, attributionInset - Layout.mapKitMargin)
@@ -47,10 +52,98 @@ struct StationMapView: View {
         }
     }
 
-    private func covering(_ proxy: MapProxy) -> Set<String> {
-        Set(stations.filter { station in
+    private func cover(_ proxy: MapProxy) {
+        pins.cover(Set(stations.filter { station in
             proxy.convert(CLLocationCoordinate2D(latitude: station.lat, longitude: station.lon), to: .local).map(zone.contains) ?? false
-        }.map(\.id))
+        }.map(\.id)))
+    }
+}
+
+/// Ce qui change souvent sans changer la liste des stations : l’épingle choisie et celles posées sur « Plans ».
+/// MapKit refait toutes les épingles dès que le contenu de la carte change, soit un gel d’environ 150 ms à la fin de
+/// chaque geste avec 450 stations. Chaque épingle observe donc son propre état, et seules celles qui changent se redessinent.
+@MainActor
+private final class PinStates {
+    @Observable
+    final class Pin {
+        fileprivate(set) var selected = false
+        fileprivate(set) var covered = false
+    }
+
+    var onSelect: (String) -> Void = { _ in }
+    private var pins: [String: Pin] = [:]
+    private var selected: String?
+    private var covered: Set<String> = []
+
+    subscript(id: String) -> Pin {
+        if let pin = pins[id] { return pin }
+        let pin = Pin()
+        pin.selected = id == selected
+        pin.covered = covered.contains(id)
+        pins[id] = pin
+        return pin
+    }
+
+    func select(_ id: String?) {
+        guard id != selected else { return }
+        if let selected { pins[selected]?.selected = false }
+        if let id { pins[id]?.selected = true }
+        selected = id
+    }
+
+    func cover(_ ids: Set<String>) {
+        for id in covered.symmetricDifference(ids) { pins[id]?.covered = ids.contains(id) }
+        covered = ids
+    }
+}
+
+/// Contenu à part, sans closure parmi ses propriétés : SwiftUI peut les comparer et garder les épingles telles quelles
+/// quand seul le reste de la page a changé.
+private struct StationPins: MapContent {
+    let stations: [Station]
+    let metric: PinMetric
+    let interactive: Bool
+    let states: PinStates
+
+    var body: some MapContent {
+        ForEach(stations) { station in
+            Annotation(station.name, coordinate: CLLocationCoordinate2D(latitude: station.lat, longitude: station.lon), anchor: .center) {
+                StationMarker(station: station, metric: metric, pin: states[station.id], onSelect: interactive ? { states.onSelect($0) } : nil)
+            }
+            .annotationTitles(.hidden)
+        }
+    }
+}
+
+private struct StationMarker: View {
+    let station: Station
+    let metric: PinMetric
+    let pin: PinStates.Pin
+    /// `nil` sur une carte figée : l’épingle se lit mais n’est pas un bouton.
+    let onSelect: ((String) -> Void)?
+
+    var body: some View {
+        let hidden = pin.covered && !pin.selected
+        if let onSelect {
+            Button { onSelect(station.id) } label: { StationPin(total: metric.count(station), metric: metric, selected: pin.selected) }
+                .buttonStyle(.plain)
+                .accessibilityLabel(metric.label(station))
+                .accessibilityAddTraits(pin.selected ? .isSelected : [])
+                .modifier(Uncovered(hidden: hidden))
+        } else {
+            StationPin(total: metric.count(station), metric: metric, selected: pin.selected)
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(metric.label(station))
+                .modifier(Uncovered(hidden: hidden))
+        }
+    }
+}
+
+/// Retire une épingle posée sur « Plans » ou « Mentions légales » : ni vue, ni touchée, ni lue par VoiceOver.
+private struct Uncovered: ViewModifier {
+    let hidden: Bool
+    func body(content: Content) -> some View {
+        content.opacity(hidden ? 0 : 1).allowsHitTesting(!hidden).accessibilityHidden(hidden)
     }
 }
 

@@ -464,6 +464,13 @@ final class NavigationUITests: XCTestCase {
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(format: "label CONTAINS %@", "a commencé")).firstMatch.exists)
     }
 
+    func testAnUnlockAnsweredAfterItsRideSaysTheRideIsOver() {
+        let app = launch("unlockLateEnded")
+        XCTAssertTrue(visible(app, "Votre trajet avec le vélo 20449 est terminé.", timeout: 100), "the ride ended before the answer was read")
+        shot("unlock-late-ended")
+        XCTAssertFalse(app.staticTexts["Le délai est dépassé"].exists)
+    }
+
     func testAPinOpensItsStationDuringASearch() {
         let app = launch("stations")
         let field = app.textFields["Rechercher une station"]

@@ -21,6 +21,26 @@ public struct Release: Equatable, Sendable {
     }
 }
 
+public enum Departure: Equatable, Sendable { case unseen, riding(Trip), over }
+
+public func departure(ongoing: [Trip]?, bike: Int, sentAt: Date, limit: TimeInterval = Reconcile.departureLimit, now: () -> Date = Date.init,
+                      read: @escaping @Sendable () async throws -> TripCheck) async -> Departure {
+    if let trip = ongoing?.first(where: { $0.bikeNumber == bike }) { return .riding(trip) }
+    guard now().timeIntervalSince(sentAt) >= TimeInterval(Release.seconds), let trips = await answer(within: limit, read) else { return .unseen }
+    if let trip = trips.ongoing?.first(where: { $0.bikeNumber == bike }) { return .riding(trip) }
+    guard let end = trips.latest?.endedAt, end >= sentAt, unlockCheck(trips, bike: bike, since: sentAt, now: now()) == .applied else { return .unseen }
+    return .over
+}
+
+private func answer<T: Sendable>(within limit: TimeInterval, _ read: @escaping @Sendable () async throws -> T) async -> T? {
+    let (answers, first) = AsyncStream.makeStream(of: T?.self, bufferingPolicy: .bufferingOldest(1))
+    let reading = Task { first.yield(try? await read()) }
+    let waiting = Task { try? await Task.sleep(for: .seconds(limit)); first.yield(nil) }
+    defer { reading.cancel(); waiting.cancel(); first.finish() }
+    for await answer in answers { return answer }
+    return nil
+}
+
 private let notAboutTheBike: Set<String> = [
     "local.unavailable", "local.no.subscription", "bookings.exception.not.authorized",
     "trips.exception.invalid.customer.maxBikesRented", "trips.exception.invalid.customer.credit", "kiwi.exception.customer.rent.time.limit",

@@ -207,7 +207,7 @@ struct BikeActionSheet: View {
         notice = nil
         Task {
             var booking: Booking?
-            var ongoing: [Trip]?
+            var departure = Departure.unseen
             let intent = ["station": String(place.stationNumber), "stand": String(place.standNumber), "bike": String(place.bikeNumber)]
             let result = await model.runOnce(key, meta: intent) {
                 await attempt {
@@ -218,7 +218,10 @@ struct BikeActionSheet: View {
                         return answer.outcome
                     case .unlock:
                         let answer = try await model.service.unlock(stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber)
-                        ongoing = answer.ongoing
+                        if answer.outcome.ok {
+                            let service = model.service
+                            departure = await VelovCore.departure(ongoing: answer.ongoing, bike: place.bikeNumber, sentAt: sentAt) { try await service.tripCheck() }
+                        }
                         return answer.outcome
                     }
                 }
@@ -232,7 +235,13 @@ struct BikeActionSheet: View {
             }
             Haptics.result(outcome)
             if outcome.ok {
-                guard action == .book else { return started(ongoing?.first, sentAt: sentAt) }
+                guard action == .book else {
+                    switch departure {
+                    case .unseen: return started(nil, sentAt: sentAt)
+                    case .riding(let trip): return started(trip, sentAt: sentAt)
+                    case .over: return ended()
+                    }
+                }
                 model.booked(booking)
                 confirmBooking()
                 done(.book)

@@ -216,7 +216,7 @@ struct SampleService: VelovService {
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
         await pause()
-        if screen == .unlockLate { try? await Task.sleep(for: .seconds(61)) }
+        if screen == .unlockLate || screen == .unlockLateEnded { try? await Task.sleep(for: .seconds(61)) }
         if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked || screen == .unlockEnded || screen == .unlockRefuted { return (lost(Messages.unlockNoAnswer), nil) }
         if screen == .unlockRefused || screen == .stationsLate { return (releaseOutcome(httpStatus: 404, code: "trips.exception.bookings.already.reserved", detail: nil, transactionState: nil), nil) }
         return (Outcome(ok: true, httpStatus: 200, transactionState: "OK"), [])
@@ -228,7 +228,7 @@ struct SampleService: VelovService {
     }
     func tripCheck() async throws -> TripCheck {
         account()
-        if screen == .unlockEnded {
+        if screen == .unlockEnded || screen == .unlockLateEnded {
             var ended = SampleData.ride(startedAt: Date().addingTimeInterval(-60))
             ended.endedAt = Date()
             return TripCheck(ongoing: [], latest: ended)

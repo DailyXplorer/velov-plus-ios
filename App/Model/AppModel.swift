@@ -66,7 +66,7 @@ enum SnapshotScreen: String {
     case bikeAvoid, bikeAvoidList
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
     case favoriteUncertain, favoriteSlow, accountSlow, accountReturns, stationEmptied, stationsLate, bookingUsed, unlockRefuted
-    case locationSlow, favoriteExpired, unlockEnded, unlockLate
+    case locationSlow, favoriteExpired, unlockEnded, unlockLate, unlockLateEnded
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
 
@@ -74,7 +74,7 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
+    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .unlockLateEnded, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) }
 
     var riding: Bool { [.ongoingBanner, .ongoingTrips, .viaPick, .viaChoices, .viaChosen, .viaReview, .viaUncertain].contains(self) }
 
@@ -82,11 +82,11 @@ enum SnapshotScreen: String {
 
     var pushesBike: Bool { [.bikeSheet, .unlockRefuted, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
-    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate].contains(self) }
+    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded].contains(self) }
 
     var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike, .bookingUsed].contains(self) }
 
-    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .bookRefused, .bookUncertain].contains(self) }
+    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded, .bookRefused, .bookUncertain].contains(self) }
 }
 
 @MainActor

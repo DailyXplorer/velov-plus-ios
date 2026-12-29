@@ -87,9 +87,9 @@ public struct Rewards: Equatable, Sendable {
     public var balance: Double?
     public var total: Double?
     public var autoSpend: Bool?
-    public var movements: [RewardMovement]
+    public var movements: [RewardMovement]?
     public var rules: [RewardRule]
-    public init(balance: Double?, total: Double?, autoSpend: Bool?, movements: [RewardMovement], rules: [RewardRule]) {
+    public init(balance: Double?, total: Double?, autoSpend: Bool?, movements: [RewardMovement]?, rules: [RewardRule]) {
         self.balance = balance; self.total = total; self.autoSpend = autoSpend; self.movements = movements; self.rules = rules
     }
 }
@@ -280,7 +280,7 @@ public func canRate(_ trip: Trip, now: Date = Date()) -> Bool {
 }
 
 public func normalizePhone(_ raw: String, country: String?) -> String {
-    let compact = raw.filter { !" \t\n.()-".contains($0) && !$0.isWhitespace }
+    let compact = raw.replacing(/^(\s*(?:\+|00)[\d\s.-]*)\(0\)/, with: { $0.output.1 }).filter { !" \t\n.()-".contains($0) && !$0.isWhitespace }
     if compact.hasPrefix("00") { return "+" + compact.dropFirst(2) }
     if country == "FR", compact.wholeMatch(of: /0[1-9]\d{8}/) != nil { return "+33" + compact.dropFirst() }
     return compact

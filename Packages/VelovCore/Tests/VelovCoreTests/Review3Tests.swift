@@ -51,7 +51,7 @@ final class Review3Tests: XCTestCase {
             }
         }
         let none = try await api { $0.url.hasSuffix("/bookings") ? .json([]) : nil }.bookings(identity)
-        XCTAssertEqual(bookingCheck(none, bike: 7), .unchanged, "only a readable empty list proves nothing was booked")
+        XCTAssertEqual(bookingCheck(none, bike: 7, sentAt: Date(), now: Date()), .unchanged, "only a readable empty list proves nothing was booked")
     }
 
     func testAMovementWithAnUnknownDirectionOrAnAmbiguousAmountNeverProvesAnInviteWasNotDebited() async throws {

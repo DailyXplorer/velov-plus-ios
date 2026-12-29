@@ -95,6 +95,52 @@ final class TripActivitiesTests: XCTestCase {
         XCTAssertEqual(host.ended.count, 1)
     }
 
+    func testARideMissingFromALateHistoryKeepsRunningUntilItsRealEndIsKnown() {
+        activities.observed([ongoing(minutesAgo: 150)])
+        clock.addTimeInterval(5 * 60)
+        let returned = clock.addingTimeInterval(-90)
+        activities.observed([], latest: nil)
+        XCTAssertTrue(host.ended.isEmpty, "the end is not known yet")
+        XCTAssertEqual(activities.missing, ["t1"])
+        clock.addTimeInterval(60)
+        var docked = ongoing(minutesAgo: 156)
+        docked.endedAt = returned
+        activities.finished(docked)
+        XCTAssertEqual(host.ended.map(\.ride.endedAt), [returned])
+        XCTAssertEqual(activities.missing, [])
+    }
+
+    func testARideTheHistoryNeverShowsStopsAtTheTimeItWasFirstMissing() {
+        activities.observed([ongoing(minutesAgo: 30)])
+        clock.addTimeInterval(60)
+        let seen = clock
+        activities.observed([], latest: nil)
+        clock.addTimeInterval(130)
+        activities.observed([], latest: nil)
+        activities.lost("t1")
+        XCTAssertEqual(host.ended.map(\.ride.endedAt), [seen])
+        activities.observed([ongoing(minutesAgo: 33)])
+        XCTAssertTrue(host.rides.isEmpty)
+    }
+
+    func testAnUnlockWithoutTripIdEndsAtTheRealEndOfItsBikesRide() {
+        activities.unlocked(placeRide())
+        clock.addTimeInterval(1800)
+        var ride = ongoing("t1", minutesAgo: 29)
+        ride.endedAt = clock.addingTimeInterval(-600)
+        activities.observed([], latest: ride)
+        XCTAssertEqual(host.ended.map(\.ride.endedAt), [ride.endedAt])
+    }
+
+    func testANewRideClosesTheEarlierOneAtItsRealEnd() {
+        activities.observed([ongoing("t1", minutesAgo: 40)])
+        var earlier = ongoing("t1", minutesAgo: 40)
+        earlier.endedAt = clock.addingTimeInterval(-600)
+        activities.observed([ongoing("t2", minutesAgo: 2)], latest: earlier)
+        XCTAssertEqual(host.ended.map(\.ride.endedAt), [earlier.endedAt])
+        XCTAssertEqual(host.rides.map(\.ride.tripId), ["t2"])
+    }
+
     func testAnOlderAnswerStillListingAFinishedTripStartsNoNewActivity() {
         activities.observed([ongoing(minutesAgo: 20)])
         var docked = ongoing(minutesAgo: 20)
@@ -119,9 +165,12 @@ final class TripActivitiesTests: XCTestCase {
         XCTAssertEqual(host.ended.map(\.dismissAt), [clock.addingTimeInterval(300)])
     }
 
-    func testATripMissingFromTheListEndsItsActivityAtOnce() {
+    func testATripMissingFromTheListKeepsItsActivityUntilItsEndIsKnown() {
         activities.observed([ongoing("t1", minutesAgo: 40)])
         activities.observed([ongoing("t2", minutesAgo: 2)])
+        XCTAssertTrue(host.ended.isEmpty, "the end is not known yet")
+        XCTAssertEqual(activities.missing, ["t1"])
+        activities.lost("t1")
         XCTAssertEqual(host.ended.map(\.id), ["act-1"])
         XCTAssertEqual(host.ended.first?.ride.endedAt, clock)
         XCTAssertEqual(host.rides.map(\.ride.tripId), ["t2"])
@@ -139,8 +188,11 @@ final class TripActivitiesTests: XCTestCase {
         activities.observed([second, ongoing("t1", minutesAgo: 40)])
         XCTAssertEqual(host.rides.map(\.ride.tripId), ["t1", "t2"])
         XCTAssertEqual(host.started.count, 2)
-        activities.observed([second])
+        var first = ongoing("t1", minutesAgo: 40)
+        first.endedAt = clock.addingTimeInterval(-60)
+        activities.observed([second], latest: first)
         XCTAssertEqual(host.ended.map(\.id), ["act-1"])
+        XCTAssertEqual(host.ended.map(\.ride.endedAt), [first.endedAt])
         XCTAssertEqual(host.rides.map(\.ride.tripId), ["t2"])
     }
 

@@ -46,6 +46,17 @@ final class StationSearchTests: XCTestCase {
         XCTAssertEqual(found("7003"), [7003])
     }
 
+    func testALigatureOrAWordStartingWithStNeverHidesAStation() {
+        let stations = [station(3002, "Sacré-Cœur"), station(7001, "Stade de Gerland"), station(5001, "St Jean"), station(5002, "Ste Foy")]
+        let found = { (query: String) in searchStations(stations, query).map(\.number) }
+        XCTAssertEqual(found("sacre coeur"), [3002])
+        XCTAssertEqual(found("Sacré-Cœur"), [3002])
+        XCTAssertEqual(found("st"), [7001, 5001, 5002])
+        XCTAssertEqual(found("sta"), [7001])
+        XCTAssertEqual(found("saint jean"), [5001])
+        XCTAssertEqual(found("sainte foy"), [5002])
+    }
+
     func testAWordNoStationHoldsIsDroppedOnlyWhenItIsGeneric() {
         XCTAssertEqual(found("gare part dieu"), [3001])
         XCTAssertEqual(found("gare"), [])

@@ -89,7 +89,7 @@ private struct ReceiptsTitle: View {
 private struct ManageLink: View {
     let action: () -> Void
     var body: some View {
-        TextLink(title: "Gérer sur Vélo’v", trailing: .external, hint: "Ouvre le site Vélo’v", action: action).padding(.top, Space.titleToContent)
+        TextLink(title: "Gérer sur Vélo’v", hint: "Ouvre le site Vélo’v", action: action).padding(.top, Space.titleToContent)
     }
 }
 

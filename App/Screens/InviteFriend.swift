@@ -91,7 +91,7 @@ struct InviteFriend: View {
     private var sheet: some View {
         let created = shown?.ok == true
         return ConfirmScaffold(title: created ? "Votre invitation" : "Obtenir une invitation\u{a0}?", closeDisabled: blocked, close: { close() }) {
-            if !created { Text("\(formatNumber(cost ?? 0)) points sont débités tout de suite, même si l’invitation n’est jamais utilisée.") }
+            if !created { Text("\(operationCost.map(formatNumber) ?? "—") points sont débités tout de suite, même si l’invitation n’est jamais utilisée.") }
         } extra: {
             if verification == .debited {
                 FormError("Vos points ont été débités, mais aucune invitation n’a été reçue. Contactez le service client pour la récupérer.")
@@ -106,7 +106,7 @@ struct InviteFriend: View {
                 }
             }
             switch verification {
-            case .notDebited?: Note(text: "Votre historique complet ne montre aucun débit de \(formatNumber(operationCost)) points depuis la demande.")
+            case .notDebited?: Note(text: "Votre historique complet ne montre aucun débit de \(operationCost.map(formatNumber) ?? "—") points depuis la demande.")
             case .unknown?: Note(text: "Votre historique de points ne permet pas encore d’exclure un débit. Vérifiez de nouveau dans quelques minutes ou écrivez au service client.")
             case .failed?: FailureBlock(message: "Votre historique de points n’a pas pu être lu. Réessayez dans un instant.")
             default: EmptyView()
@@ -186,10 +186,11 @@ struct InviteFriend: View {
         }
     }
 
-    private var operationCost: Int { operation.flatMap { Int($0.meta["cost"] ?? "") } ?? cost ?? 0 }
+    private var operationCost: Int? { operation.flatMap { Int($0.meta["cost"] ?? "") } ?? cost }
 
     private func verify() {
         guard let operation, operation.status == .uncertain, let operationKey, verification != .checking else { return }
+        guard let operationCost else { return verification = .unknown }
         let before = DebitBefore(at: operation.at, cost: operationCost, sentAt: operation.sentAt)
         verification = .checking
         let model = model
@@ -213,8 +214,11 @@ struct InviteFriend: View {
 
     private func retry() {
         guard let operation, let operationKey, verification == .notDebited else { return }
+        let samePrice = operationCost == cost
         model.operations.clear(operationKey, held: operation)
-        confirm()
+        outcome = nil
+        verification = nil
+        if samePrice { confirm() }
     }
 
     private func contact() {

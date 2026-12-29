@@ -110,9 +110,7 @@ func renewalState(of subscription: JSON?) -> (autoRenewal: Bool?, allowed: Bool)
 
 public func fullStations(_ stations: [Station], query: String, position: GeoPoint?) -> [Station] {
     let french = Locale(identifier: "fr_FR")
-    let normalize = { (text: String) in text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: french) }
-    let needle = normalize(query)
-    let matching = stations.filter { $0.open && $0.stands == 0 && (needle.isEmpty || normalize("\($0.name) \($0.address) \($0.number)").contains(needle)) }
+    let matching = searchStations(stations.filter { $0.open && $0.stands == 0 }, query)
     return matching.enumerated().sorted { left, right in
         if let position {
             let delta = haversine(position, left.element.point) - haversine(position, right.element.point)

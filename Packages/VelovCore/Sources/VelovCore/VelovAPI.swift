@@ -105,16 +105,19 @@ public final class VelovAPI: Sendable {
         return bookings.map { toBooking($0, stations: byNumber, bikeNumbers: bikeNumbers) }
     }
 
-    public func tripCheck(_ identity: Identity) async throws -> TripCheck {
+    static let pastTrips = "status=FINISHED&status=ERROR&status=REVERSED"
+
+    public func tripCheck(_ identity: Identity, history: Bool = false) async throws -> TripCheck {
         let account = "/accounts/\(try await accountId(identity))"
         let trips = { [self] (path: String) in try RawTrip.list(try await read("\(account)/\(path)", identity, accept: "application/vnd.trip.v6+json")) }
         let ongoing: [RawTrip]?
         do { ongoing = try await trips("trips/ongoing") } catch let error as VelovError where error.code == .expired { throw error } catch { ongoing = nil }
-        if let ongoing, ongoing.isEmpty {
-            async let history = try? trips("trips?status=FINISHED")
+        if let ongoing, history || ongoing.isEmpty {
+            async let past = try? trips("trips?\(Self.pastTrips)")
             async let stations = stationsByNumber()
-            let (finished, byNumber) = await (history, stations)
-            return TripCheck(ongoing: [], latest: latestFinished((finished ?? []).map { normalizeTrip($0, stations: byNumber) }), historyRead: finished != nil)
+            let (finished, byNumber) = await (past, stations)
+            let recent = (finished ?? []).map { normalizeTrip($0, stations: byNumber) }
+            return TripCheck(ongoing: ongoing.map { normalizeTrip($0, stations: byNumber) }, latest: latestFinished(recent), recent: recent, historyRead: finished != nil)
         }
         let byNumber = ongoing == nil ? [:] : await stationsByNumber()
         return TripCheck(ongoing: ongoing?.map { normalizeTrip($0, stations: byNumber) }, latest: nil, historyRead: false)
@@ -137,7 +140,7 @@ public final class VelovAPI: Sendable {
             return value
         }
         async let subscriptions = optional("L’abonnement n’a pas pu être actualisé.") { try await self.read(current, identity, accept: "application/vnd.subscription.v6+json") }
-        async let history = optional("L’historique des trajets est momentanément indisponible.") { try RawTrip.list(try await self.read("\(account)/trips?status=FINISHED&status=ERROR&status=REVERSED", identity, accept: "application/vnd.trip.v6+json")) }
+        async let history = optional("L’historique des trajets est momentanément indisponible.") { try RawTrip.list(try await self.read("\(account)/trips?\(Self.pastTrips)", identity, accept: "application/vnd.trip.v6+json")) }
         async let ongoing = optional("Le trajet en cours n’a pas pu être vérifié.") { try RawTrip.list(try await self.read("\(account)/trips/ongoing", identity, accept: "application/vnd.trip.v6+json")) }
         async let payment = optional("Le moyen de paiement n’a pas pu être vérifié.") { try await self.read("\(account)/payment", identity, accept: "application/vnd.payment.v3+json") }
         async let movements = optional("L’historique des points est momentanément indisponible.") { try await self.read("\(account)/rewards/history?page=0", identity, accept: "application/vnd.rewards.v5+json") }
@@ -225,7 +228,7 @@ public func assembleDashboard(_ parts: DashboardParts, warnings: [String], now: 
                           zipCode: text("zipCode"), city: text("city"), country: text("country"), favorites: favorites)
 
     let rewardsValue = parts.rewards.flatMap { $0["balance"]?.number != nil ? $0 : nil }
-    let movements = (parts.movements?["content"]?.array ?? []).compactMap(rewardMovement)
+    let movements = parts.movements?["content"]?.array?.compactMap(rewardMovement)
     let rules = (parts.rules ?? []).compactMap { rule -> RewardRule? in
         guard rule["enable"]?.bool == true, let name = rule["name"]?.string, let label = Messages.rewardReasons[name], let points = rule["reward"]?.number else { return nil }
         return RewardRule(name: name, label: label, points: points, kind: rule["type"]?.string == "RULE" ? .earn : .spend)

@@ -15,6 +15,28 @@ public struct ProfileDraft: Equatable, Sendable {
         address = profile.address ?? ""; complement = profile.addressComplement ?? ""; zipCode = profile.zipCode ?? ""
         city = profile.city ?? ""; country = profile.country ?? "FR"; phone = profile.phoneNumber ?? ""
     }
+
+    public func rebased(from old: Profile, to new: Profile) -> ProfileDraft {
+        let before = ProfileDraft(old)
+        var next = ProfileDraft(new)
+        for field in [\ProfileDraft.firstName, \.lastName, \.address, \.complement, \.zipCode, \.city, \.country, \.phone] where self[keyPath: field] != before[keyPath: field] {
+            next[keyPath: field] = self[keyPath: field]
+        }
+        return next
+    }
+
+    public func dropping(_ sent: ProfileBody, for profile: Profile) -> ProfileDraft {
+        let shown = ProfileDraft(profile)
+        var next = self
+        if sent.firstName != nil { next.firstName = shown.firstName }
+        if sent.lastName != nil { next.lastName = shown.lastName }
+        if sent.address != nil { next.address = shown.address; next.complement = shown.complement }
+        if sent.zipCode != nil { next.zipCode = shown.zipCode }
+        if sent.city != nil { next.city = shown.city }
+        if sent.country != nil { next.country = shown.country }
+        if sent.phoneNumber != nil { next.phone = shown.phone }
+        return next
+    }
 }
 
 public struct ProfileProblem: Error, Equatable, Sendable {
@@ -44,7 +66,7 @@ public func reviewProfile(_ profile: Profile, _ draft: ProfileDraft) -> Result<P
     }
     if changed(zipCode, profile.zipCode) { body.zipCode = zipCode }
     if changed(city, profile.city) { body.city = city }
-    if changed(draft.country, profile.country) { body.country = draft.country }
+    if draft.country != ProfileDraft(profile).country { body.country = draft.country }
     let phone = normalizePhone(draft.phone, country: draft.country)
     if phone != (profile.phoneNumber ?? ""), trim(draft.phone) != (profile.phoneNumber ?? "") { body.phoneNumber = phone }
     switch body.problem() {

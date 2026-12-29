@@ -67,6 +67,7 @@ enum SnapshotScreen: String {
     case tripsFailure, accountFailureStations, accountFailureBike, noSubscription, tripsUnknown
     case favoriteUncertain, favoriteSlow, accountSlow, accountReturns, stationEmptied, stationsLate, bookingUsed, unlockRefuted
     case locationSlow, favoriteExpired, unlockEnded, unlockLate, unlockLateEnded
+    case unlockClosed, statsRefreshFails, inviteRepriced, profileDiffers, tripsCancelled
     case secondCode, secondPoints, secondReady, secondShort, secondHeld, secondUnsure, secondRefused, secondFailed, secondSent, secondMaxed, secondBanners
 
     var asGuest: Bool { [.guestStations, .guestStationSheet, .guestBikeSheet].contains(self) }
@@ -75,7 +76,7 @@ enum SnapshotScreen: String {
 
     var isLiveActivity: Bool { [.liveActivityLock, .liveActivityIsland, .tripActivityLock, .tripActivityIsland].contains(self) }
 
-    var withBooking: Bool { [.bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .unlockLateEnded, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) || invites }
+    var withBooking: Bool { [.unlockClosed, .bookingBanner, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockFollowed, .unlockChecked, .unlockEnded, .unlockLate, .unlockLateEnded, .bikeOwnBooking, .bookingExpired, .bookingStations, .bookingUsed, .stationsLate].contains(self) || invites }
 
     var invites: Bool { [.secondCode, .secondPoints, .secondReady, .secondShort, .secondHeld, .secondUnsure, .secondRefused, .secondFailed, .secondSent, .secondMaxed].contains(self) }
 
@@ -85,11 +86,13 @@ enum SnapshotScreen: String {
 
     var pushesBike: Bool { [.bikeSheet, .unlockRefuted, .bikeAvoid, .accountFailureBike, .bookConfirm, .bookRefused, .bookUncertain, .bikeOwnBooking, .guestBikeSheet].contains(self) }
 
-    var opensUnlock: Bool { [.unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded].contains(self) || invites }
+    var opensUnlock: Bool { [.unlockClosed, .unlockConfirm, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded].contains(self) || invites }
+
+    var hurries: Bool { [.unlockRefuted, .inviteRepriced, .profileDiffers].contains(self) }
 
     var failsAccount: Bool { [.pageFailure, .bookingWithoutAccount, .tripsFailure, .accountFailureStations, .accountFailureBike, .bookingUsed].contains(self) }
 
-    var sendsAtOnce: Bool { [.unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded, .bookRefused, .bookUncertain,
+    var sendsAtOnce: Bool { [.unlockClosed, .unlockUncertain, .unlockReleased, .unlockRefused, .unlockEnded, .unlockLate, .unlockLateEnded, .bookRefused, .bookUncertain,
                              .secondHeld, .secondUnsure, .secondRefused, .secondSent, .secondMaxed].contains(self) }
 }
 
@@ -127,7 +130,8 @@ final class AppModel {
     private var docked: Set<String> = []
     private var openSheets = 0
     private var mapHeld = false
-    private var queuedEnded: [Trip] = []
+    private var endedQueue = EndedQueue()
+    private var lateEnds = LateEnds()
     private var greeted = false
     @ObservationIgnored private let session = SessionGeneration(open: false)
     @ObservationIgnored private lazy var forgetter = Forgetter { [service] in await service.forgetSession() }
@@ -136,11 +140,10 @@ final class AppModel {
     @ObservationIgnored let statsCache = StatsScreenCache()
     @ObservationIgnored private lazy var dockWatch: DockWatch = DockWatch(
         check: { [unowned self] in
-            guard let result = await session.load({ try await service.tripCheck() }) else { throw CancellationError() }
+            guard let result = await session.load({ try await service.tripCheck(history: false) }) else { throw CancellationError() }
             switch result {
             case .success(let answer):
-                rides.observed(answer.ongoing, latest: answer.latest)
-                if let listed = answer.ongoing.map({ Set($0.map(\.id)) }), !listed.isEmpty, let shown = dashboard?.ongoing, listed != Set(shown.map(\.id)) { Task { await loadDashboard() } }
+                if outdated(answer.ongoing) { Task { await loadDashboard() } } else { rides.observed(answer.ongoing, latest: answer.latest) }
                 return answer
             case .failure(let error as VelovError) where error.code == .expired:
                 expire()
@@ -164,16 +167,16 @@ final class AppModel {
         self.snapshot = snapshot
         self.promoBacking = promoBacking
         self.guestStore = guestStore
-        operations = Operations(backing: operationBacking, session: session, now: snapshot == .unlockRefuted ? { SampleData.hurried } : Date.init)
+        operations = Operations(backing: operationBacking, session: session, now: snapshot?.hurries == true ? { SampleData.hurried } : Date.init)
         switch snapshot {
         case .trips?, .tripSheet?, .rateCard?, .bikePage?: page = .trips
-        case .stats?, .statsCharts?, .statsTipFirst?, .statsTipMiddle?, .statsTipLast?, .statsHeatmap?, .statsHeatTip?, .statsDonut?, .statsRecords?, .statsBike?, .statsEnd?: page = .trips
-        case .points?, .toggleDialog?, .inviteDialog?, .inviteCode?: page = .points
+        case .stats?, .statsRefreshFails?, .statsCharts?, .statsTipFirst?, .statsTipMiddle?, .statsTipLast?, .statsHeatmap?, .statsHeatTip?, .statsDonut?, .statsRecords?, .statsBike?, .statsEnd?: page = .trips
+        case .points?, .toggleDialog?, .inviteDialog?, .inviteCode?, .inviteRepriced?: page = .points
         case .stations?, .stationSheet?, .stationSheetLong?, .bikeList?, .bikeSheet?, .bookConfirm?, .bookRefused?, .bookUncertain?, .stationsSearch?, .stationsEmptyFilter?, .locationError?, .locationTimeout?,
              .bikeListFailure?, .bikeAvoid?, .bikeAvoidList?, .bikeOwnBooking?, .dockWhileBikes?, .bikePush?: page = .stations
         case .stationsFailure?, .stationsStands?, .stationsElectrical?, .stationsUnknown?, .bookingStations?: page = .stations
         case .account?, .accountEnd?, .accountEdit?, .profilePage?, .contactPage?, .journalPage?, .logoutDialog?, .choiceSheet?, .renewalToggle?, .renewalDialog?,
-             .contactUncertain?: page = .account
+             .contactUncertain?, .profileDiffers?: page = .account
         case .tripDisputed?, .ongoingTrips?, .tripsFailure?, .tripsUnknown?: page = .trips
         case .accountFailureStations?, .accountFailureBike?, .favoriteUncertain?, .favoriteSlow?, .accountSlow?, .stationEmptied?, .stationsLate?, .bookingUsed?, .unlockRefuted?, .locationSlow?, .favoriteExpired?: page = .stations
         case nil: break
@@ -189,7 +192,7 @@ final class AppModel {
         switch snapshot {
         case .tripSheet, .rateCard: return [.trips: [.trip(TripRoute(trip: first))]]
         case .bikePage: return [.trips: [.trip(TripRoute(trip: first)), .bike(BikeRoute(number: first.bikeNumber ?? 20449, station: nil))]]
-        case .accountEdit, .profilePage, .choiceSheet: return [.account: [.profile]]
+        case .accountEdit, .profilePage, .profileDiffers, .choiceSheet: return [.account: [.profile]]
         case .contactPage, .contactUncertain: return [.account: [.contact(nil)]]
         case .journalPage: return [.account: [.journal]]
         case .tripDisputed: return SampleData.trips.first(where: \.litigious).map { [.trips: [.trip(TripRoute(trip: $0))]] } ?? [:]
@@ -402,6 +405,11 @@ final class AppModel {
         Task { await dockWatch.visibilityChanged() }
     }
 
+    private func outdated(_ ongoing: [Trip]?) -> Bool {
+        guard let ongoing, !ongoing.isEmpty, let listed = dashboard?.ongoing else { return false }
+        return Set(ongoing.map(\.id)).subtracting(docked) != Set(listed.map(\.id)).subtracting(docked)
+    }
+
     private func watchTrips(_ data: Dashboard) {
         if snapshot == .tripEnded || snapshot == .tripEndedStars {
             if let trip = SampleData.trips.first { sheet = .ended(trip) }
@@ -417,7 +425,10 @@ final class AppModel {
         guard snapshot == nil else { return }
         let ongoing = data.ongoing?.filter { !docked.contains($0.id) }
         if foreground { rides.observed(ongoing, latest: data.trips.flatMap(latestFinished)) }
-        for trip in ongoing ?? [] { dockWatch.follow(trip.id) }
+        for tripId in (ongoing ?? []).map(\.id) + rides.missing { dockWatch.follow(tripId) }
+        let late = lateEnds.shown(in: data.trips)
+        if !late.isEmpty { statsChanged() }
+        late.forEach(showEnded)
         guard !greeted else { return }
         switch greeting(trips: data.trips, ongoing: data.ongoing, store: UserDefaults.standard) {
         case .undecided: break
@@ -435,20 +446,29 @@ final class AppModel {
         Task {
             await loadDashboard()
             guard started == session.current else { return }
-            if let trip = dashboard?.trips?.first(where: { $0.id == tripId }) ?? (latest?.id == tripId ? latest : nil) { showEnded(trip) }
+            if let trip = dashboard?.trips?.first(where: { $0.id == tripId }) ?? (latest?.id == tripId ? latest : nil) {
+                showEnded(trip)
+            } else {
+                rides.lost(tripId)
+                lateEnds.wait(tripId)
+            }
             await loadBookings(force: true)
         }
     }
 
     private func showEnded(_ trip: Trip) {
-        if sheetOpen { queuedEnded = queuedEnded.filter { $0.id != trip.id } + [trip] } else { sheet = .ended(trip) }
-        if snapshot == nil { rides.finished(trip) }
+        if snapshot == nil {
+            rides.finished(trip)
+            guard !wasDismissed(UserDefaults.standard, trip.id) else { return }
+        }
+        if case .ended(let shown)? = sheet, shown.id == trip.id { return }
+        if sheetOpen { endedQueue.add(trip) } else { sheet = .ended(trip) }
     }
 
     func closeEnded(_ trip: Trip) {
         if snapshot == nil { dismissTrip(UserDefaults.standard, trip.id) }
         if case .ended(let shown)? = sheet, shown.id == trip.id { sheet = nil }
-        queuedEnded.removeAll { $0.id == trip.id }
+        endedQueue.remove(trip.id)
     }
 
     func sheetAppeared() { openSheets += 1 }
@@ -457,8 +477,7 @@ final class AppModel {
         openSheets = max(0, openSheets - 1)
         guard !sheetOpen else { return }
         mapHeld = false
-        guard !queuedEnded.isEmpty else { return }
-        sheet = .ended(queuedEnded.removeFirst())
+        if let trip = endedQueue.next() { sheet = .ended(trip) }
     }
 
     func push(_ route: Route, on page: Page) {
@@ -517,14 +536,20 @@ final class AppModel {
         Task { await loadBookings(force: true) }
     }
 
-    func unlocked(bookingId: String?, ride: Ride?) {
+    func unlockUnsure(bike: Int, sentAt: Date) {
+        guard snapshot == nil || snapshot == .unlockClosed else { return }
+        dockWatch.follow(nil, bike: bike, sentAt: sentAt)
+    }
+
+    func unlocked(bookingId: String?, ride: Ride? = nil, over: Trip? = nil, sentAt: Date? = nil) {
         if let bookingId {
             bookings.removeAll { $0.id == bookingId }
             activities.end(bookingId: bookingId)
         }
+        if let over, over.status == "FINISHED" { return tripDocked(over.id, latest: over) }
         if snapshot == nil, let ride {
             rides.unlocked(ride)
-            dockWatch.follow(ride.tripId)
+            dockWatch.follow(ride.tripId, bike: ride.bikeNumber, sentAt: sentAt)
         }
         statsChanged()
         Task {
@@ -558,7 +583,7 @@ final class AppModel {
         session.begin()
         guestStore.remember(false)
         sheet = nil
-        queuedEnded = []
+        endedQueue = EndedQueue()
         operations.use(account: await service.accountEmail())
         phase = .loading
         refreshAll()
@@ -588,7 +613,8 @@ final class AppModel {
         dockWatch.stop()
         bookings = []
         sheet = nil
-        queuedEnded = []
+        endedQueue = EndedQueue()
+        lateEnds.clear()
         paths = [:]
         unsaved = nil
         leaving = nil

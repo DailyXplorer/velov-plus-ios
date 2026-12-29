@@ -134,12 +134,11 @@ struct Spinner: View {
 
 struct CircleArrow: View {
     enum Style { case filled, outline, onPrimary, onCard }
-    var external = false
     var style: Style = .filled
     var size: CGFloat = 28
 
     var body: some View {
-        Icon(external ? .arrowUpRight : .arrowRight, .bold, size: 13)
+        Icon(.arrowRight, .bold, size: 13)
             .foregroundStyle(style == .filled || style == .onCard ? Palette.white : Palette.red)
             .frame(width: size, height: size)
             .background(Circle().fill(style == .filled ? Palette.red : style == .onPrimary ? Palette.white : .clear))
@@ -250,18 +249,17 @@ extension SectionHeading where Trailing == EmptyView {
 }
 
 struct TextLinkLabel: View {
-    enum Trailing { case none, caret, external }
+    enum Trailing { case none, caret }
     let title: String
     var trailing = Trailing.none
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        HStack(spacing: trailing == .external ? Space.cards : Space.label) {
+        HStack(spacing: Space.label) {
             Text(title).typo(.caps(.button)).multilineTextAlignment(.leading)
             switch trailing {
             case .none: EmptyView()
             case .caret: Icon(.caretRight, .bold, size: 16)
-            case .external: CircleArrow(external: true, style: .outline)
             }
         }
         .foregroundStyle(enabled ? Palette.redDeep : Palette.disabledInk)

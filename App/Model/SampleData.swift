@@ -149,7 +149,16 @@ extension SampleData {
     }()
 }
 
+final class SampleCalls: @unchecked Sendable {
+    enum Call { case stats, promo, profile, unlock }
+    private let lock = NSLock()
+    private var dates: [Call: Date] = [:]
+    func made(_ call: Call) { lock.withLock { dates[call] = Date() } }
+    func date(_ call: Call) -> Date? { lock.withLock { dates[call] } }
+}
+
 struct SampleService: VelovService {
+    static let calls = SampleCalls()
     let screen: SnapshotScreen?
     var slow = false
 
@@ -193,6 +202,11 @@ struct SampleService: VelovService {
             data.trips?[1].endStation = nil
         }
         if screen == .noSubscription { data.subscription = .none }
+        if screen == .tripsCancelled { data.trips?[1].status = "REVERSED" }
+        if screen == .inviteRepriced, Self.calls.date(.promo) != nil {
+            data.rewards.rules = [RewardRule(name: "PROMOCODE", label: "Invitation d’un proche", points: 80, kind: .spend)]
+        }
+        if screen == .profileDiffers, Self.calls.date(.profile) != nil { data.profile.address = "2 place de l’Exemple" }
         if screen == .bigBalance { data.rewards.balance = 128_450; data.rewards.total = 254_300 }
         guard riding else { return data }
         data.ongoing = [SampleData.ride(startedAt: SampleData.ago(screen == .ongoingLong ? 83 / 60 : 23 / 60))]
@@ -215,13 +229,14 @@ struct SampleService: VelovService {
     func bike(_ number: Int) async throws -> Bike? { SampleData.bikes.first { $0.number == number } ?? SampleData.bikes[0] }
     func bookings() async throws -> [Booking] {
         account()
+        if screen == .unlockClosed, Self.calls.date(.unlock) != nil { return [] }
         if screen == .bookingUsed { return sinceLaunch < 15 ? [SampleData.booking(minutesLeft: 0.75)] : [] }
         return booking.map { [$0] } ?? []
     }
-    func forgetStats() async {}
+    func forgetStats() async { Self.calls.made(.stats) }
     func rewardLedger() async throws -> RewardLedger {
         account()
-        return RewardLedger(movements: SampleData.dashboard.rewards.movements, complete: true)
+        return RewardLedger(movements: SampleData.dashboard.rewards.movements ?? [], complete: true)
     }
 
     func book(stationNumber: Int, bikeNumber: Int) async throws -> (outcome: Outcome, booking: Booking?) {
@@ -248,6 +263,7 @@ struct SampleService: VelovService {
     func unlock(stationNumber: Int, standNumber: Int, bikeNumber: Int, second: Bool) async throws -> (outcome: Outcome, ongoing: [Trip]?) {
         account()
         await pause()
+        if screen == .unlockClosed { Self.calls.made(.unlock); return (lost(Messages.unlockNoAnswer), nil) }
         if screen == .secondMaxed, !second { return (releaseOutcome(httpStatus: 400, code: Messages.maxBikes, detail: nil, transactionState: nil), nil) }
         if screen == .unlockLate || screen == .unlockLateEnded { try? await Task.sleep(for: .seconds(61)) }
         if screen == .unlockUncertain || screen == .unlockFollowed || screen == .unlockChecked || screen == .unlockEnded || screen == .unlockRefuted { return (lost(Messages.unlockNoAnswer), nil) }
@@ -259,8 +275,13 @@ struct SampleService: VelovService {
         try? await Task.sleep(for: .seconds(2))
         return SampleData.ride(startedAt: Date())
     }
-    func tripCheck() async throws -> TripCheck {
+    func tripCheck(history: Bool) async throws -> TripCheck {
         account()
+        if screen == .unlockClosed, let sentAt = Self.calls.date(.unlock) {
+            var ended = SampleData.ride(startedAt: sentAt.addingTimeInterval(3))
+            ended.endedAt = sentAt.addingTimeInterval(9)
+            return TripCheck(ongoing: [], latest: ended)
+        }
         if screen == .unlockEnded || screen == .unlockLateEnded {
             var ended = SampleData.ride(startedAt: Date().addingTimeInterval(-60))
             ended.endedAt = Date()
@@ -292,7 +313,11 @@ struct SampleService: VelovService {
     func receipt(subscriptionId: String, periodId: String) async throws -> (outcome: Outcome, filename: String?, pdf: Data?) {
         (Outcome(ok: false, httpStatus: 0, code: "sample", message: "Pas de reçu dans les données d’exemple."), nil, nil)
     }
-    func updateProfile(_ body: ProfileBody) async throws -> Outcome { Outcome(ok: true, httpStatus: 200) }
+    func updateProfile(_ body: ProfileBody) async throws -> Outcome {
+        guard screen == .profileDiffers else { return Outcome(ok: true, httpStatus: 200) }
+        Self.calls.made(.profile)
+        return lost(Messages.changeNoAnswer)
+    }
     func setAutoRenewal(subscriptionId: String, autoRenewal: Bool) async throws -> AutoRenewalResult {
         AutoRenewalResult(outcome: Outcome(ok: true, httpStatus: 200), autoRenewal: autoRenewal, autoRenewalAllowed: true, verified: true)
     }
@@ -303,6 +328,8 @@ struct SampleService: VelovService {
         screen == .contactUncertain ? lost(Messages.contactNoAnswer) : Outcome(ok: true, httpStatus: 200)
     }
     func consumePromoCode(expectedCost: Int) async throws -> PromoResult {
-        screen == .secondHeld ? PromoResult(outcome: lost(Messages.promoNoAnswer), promoCode: nil) : PromoResult(outcome: Outcome(ok: true, httpStatus: 200), promoCode: SampleData.promoCode)
+        if screen == .inviteRepriced { Self.calls.made(.promo) }
+        if screen == .inviteRepriced || screen == .secondHeld { return PromoResult(outcome: lost(Messages.promoNoAnswer), promoCode: nil) }
+        return PromoResult(outcome: Outcome(ok: true, httpStatus: 200), promoCode: SampleData.promoCode)
     }
 }

@@ -8,7 +8,8 @@ struct OverviewPage: View {
     @Environment(\.openURL) private var openURL
     @State private var camera = StationMapView.lyon
 
-    private var minutes: Int { Int((data.trips?.reduce(0) { $0 + ($1.duration ?? 0) } ?? 0).rounded()) }
+    private var trips: [Trip]? { data.trips.map(countedTrips) }
+    private var minutes: Int { Int((trips?.reduce(0) { $0 + ($1.duration ?? 0) } ?? 0).rounded()) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -28,8 +29,8 @@ struct OverviewPage: View {
                 SummaryCard(tag: (.starFour, "Points"), detail: data.rewards.total.map { "\(formatNumber($0)) gagnés" } ?? Messages.missing, action: { model.page = .points }) {
                     Text(data.rewards.balance.map { formatNumber($0).glyphic } ?? "—").typo(.title(.figure))
                 }
-                SummaryCard(tag: (.personSimpleBike, "Trajets"), detail: data.trips == nil ? Messages.missing : formatMinutes(Double(minutes)), action: { model.page = .trips }) {
-                    Text(data.trips.map { formatNumber($0.count).glyphic } ?? "—").typo(.title(.figure))
+                SummaryCard(tag: (.personSimpleBike, "Trajets"), detail: trips == nil ? Messages.missing : formatMinutes(Double(minutes)), action: { model.page = .trips }) {
+                    Text(trips.map { formatNumber($0.count).glyphic } ?? "—").typo(.title(.figure))
                 }
             }
             SummaryCard(tag: (.ticket, "Abonnement"),

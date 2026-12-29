@@ -32,13 +32,15 @@ struct PointsPage: View {
             }
             SectionHeading("Historique").padding(.top, Space.section)
             VStack(spacing: 0) {
-                ForEach(rewards.movements.prefix(limit)) { movement in
+                ForEach((rewards.movements ?? []).prefix(limit)) { movement in
                     MovementRow(label: rewardLabel(movement.label), date: formatDate(movement.date, .dayLongMonthYear),
                                 amount: "\(movement.amount > 0 ? "+" : "")\(formatNumber(movement.amount))", credit: movement.amount > 0)
                     Hairline()
                 }
-                if rewards.movements.isEmpty { StateView("Vous n’avez pas encore gagné ni dépensé de points.") }
-                if rewards.movements.count > limit {
+                if rewards.movements?.isEmpty != false {
+                    StateView(rewards.movements == nil ? "Votre historique de points est momentanément indisponible." : "Vous n’avez pas encore gagné ni dépensé de points.")
+                }
+                if (rewards.movements ?? []).count > limit {
                     PillButton("Voir plus", variant: .secondary) { limit += 12 }.frame(maxWidth: .infinity).padding(.vertical, Space.actions)
                 }
             }

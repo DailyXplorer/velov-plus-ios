@@ -40,6 +40,7 @@ struct BikeActionSheet: View {
     let done: (BikeAction) -> Void
     let other: (() -> Void)?
     let points: () -> Void
+    private static let settledPause = 0.8
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var refused: Outcome?
@@ -51,6 +52,7 @@ struct BikeActionSheet: View {
     @State private var release: Release?
     @State private var second: SecondRider?
     @State private var maxed = false
+    @State private var settledAt = Date.distantPast
 
     init(place: Place, bookingId: String? = nil, action: BikeAction, done: @escaping (BikeAction) -> Void = { _ in }, other: (() -> Void)? = nil, points: @escaping () -> Void) {
         self.place = place
@@ -109,7 +111,10 @@ struct BikeActionSheet: View {
         let far = action == .unlock && failure == nil && stopped == nil && (distance ?? 0) > Rules.releaseDistance
         return ConfirmScaffold(title: title, closeDisabled: busy, stacked: otherBike != nil, close: { dismiss() }) {
             if let failure {
-                FormError(message(failure))
+                VStack(alignment: .leading, spacing: Space.label) {
+                    FormError(message(failure))
+                    if !waiting, let pass, pass.canConfirm { Text(pass.note) }
+                }
             } else if let stopped {
                 stop(stopped)
             } else if action == .book {
@@ -152,10 +157,11 @@ struct BikeActionSheet: View {
                 PillButton("Confirmer", pending: sending || preparing || waiting, fullWidth: true) { send() }
             }
         }
+        .onChange(of: uncertain) { _, now in if !now { settledAt = Date() } }
         .onChange(of: booked, initial: true) { _, now in
             if now, held?.action == .book, held?.entry.status == .uncertain {
                 model.operations.clear(key(.book))
-                confirmBooking()
+                confirmBooking(late: true)
                 dismiss()
             }
         }
@@ -192,21 +198,22 @@ struct BikeActionSheet: View {
         return uncertain && action == .unlock ? "\(message) Regardez si le vélo est libéré à la borne \(place.standNumber) avant de recommencer." : message
     }
 
-    private func confirmBooking() {
-        model.confirmToast("Le vélo \(place.bikeNumber) vous est réservé pendant \(Rules.bookingMinutes)\u{a0}minutes à la borne \(place.standNumber).")
+    private func confirmBooking(late: Bool = false) {
+        let time = late ? "" : " pendant \(Rules.bookingMinutes)\u{a0}minutes"
+        model.confirmToast("Le vélo \(place.bikeNumber) vous est réservé\(time) à la borne \(place.standNumber).")
     }
 
-    private func started(_ trip: Trip?, sentAt: Date?) {
-        model.unlocked(bookingId: bookingId, ride: place.ride(trip))
+    private func started(_ trip: Trip?, sentAt: Date, late: Bool = false) {
+        model.unlocked(bookingId: bookingId, ride: place.ride(trip), sentAt: sentAt)
         done(.unlock)
-        release = sentAt.flatMap { Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: $0, tripListed: trip != nil) }
+        release = late ? nil : Release(stationName: place.stationName, standNumber: place.standNumber, bikeNumber: place.bikeNumber, sentAt: sentAt, tripListed: trip != nil)
         guard release == nil else { return }
         model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) a commencé.")
         dismiss()
     }
 
-    private func ended() {
-        model.unlocked(bookingId: bookingId, ride: nil)
+    private func ended(_ trip: Trip) {
+        model.unlocked(bookingId: bookingId, over: trip)
         done(.unlock)
         model.confirmToast("Votre trajet avec le vélo \(place.bikeNumber) est terminé.")
         dismiss()
@@ -224,7 +231,7 @@ struct BikeActionSheet: View {
             watching = false
             if case .done? = settled, let trip {
                 Haptics.success()
-                return started(trip, sentAt: nil)
+                return started(trip, sentAt: since, late: true)
             }
             try? await Task.sleep(for: .seconds(max(0, since.addingTimeInterval(Reconcile.dockWindow).timeIntervalSinceNow)))
         }
@@ -239,13 +246,16 @@ struct BikeActionSheet: View {
         case .blocked(let message): notice = message
         case .refused(let outcome):
             Haptics.result(outcome)
-            if !outcome.isUncertain { refused = outcome }
+            if !outcome.isUncertain {
+                refused = outcome
+                await second.load()
+            }
         }
         return false
     }
 
     private func send() {
-        guard !busy, !waiting else { return }
+        guard !busy, !waiting, Date().timeIntervalSince(settledAt) >= Self.settledPause else { return }
         let action = action
         let key = key(action)
         let model = model
@@ -276,7 +286,7 @@ struct BikeActionSheet: View {
                         let answer = try await model.service.unlock(stationNumber: place.stationNumber, standNumber: place.standNumber, bikeNumber: place.bikeNumber, second: extra)
                         if answer.outcome.ok {
                             let service = model.service
-                            departure = await VelovCore.departure(ongoing: answer.ongoing, bike: place.bikeNumber, sentAt: sentAt) { try await service.tripCheck() }
+                            departure = await VelovCore.departure(ongoing: answer.ongoing, bike: place.bikeNumber, sentAt: sentAt) { try await service.tripCheck(history: true) }
                         }
                         return answer.outcome
                     }
@@ -295,7 +305,7 @@ struct BikeActionSheet: View {
                     switch departure {
                     case .unseen: return started(nil, sentAt: sentAt)
                     case .riding(let trip): return started(trip, sentAt: sentAt)
-                    case .over: return ended()
+                    case .over(let trip): return ended(trip)
                     }
                 }
                 model.booked(booking)
@@ -310,7 +320,9 @@ struct BikeActionSheet: View {
                 }
                 refused = outcome
                 if extra { await second?.load() }
-            } else if model.snapshot == nil, action == .book {
+            } else if action == .unlock {
+                model.unlockUnsure(bike: place.bikeNumber, sentAt: sentAt)
+            } else if model.snapshot == nil {
                 verify(action, asked: false)
             }
         }
@@ -327,14 +339,16 @@ struct BikeActionSheet: View {
         Task {
             defer { checking = false }
             var trip: Trip?
+            var over: Trip?
             let settled = await model.operations.settleHeld(key) { _ in
                 try await TechnicalJournal.$operation.withValue(key) {
                     switch action {
                     case .book:
-                        return bookingCheck(try await model.service.bookings(), bike: place.bikeNumber)
+                        return try await bookingCheck(model.service.bookings(), bike: place.bikeNumber, sentAt: held.sentAt ?? held.at, now: Date()) { try await model.service.tripCheck(history: true) }
                     case .unlock:
-                        let answer = try await model.service.tripCheck()
+                        let answer = try await model.service.tripCheck(history: true)
                         trip = answer.ongoing?.first { $0.bikeNumber == place.bikeNumber }
+                        over = finishedRide(answer, bike: place.bikeNumber, sentAt: held.sentAt ?? held.at)
                         let bookings = bookingId == nil ? nil : try? await model.service.bookings()
                         return unlockCheck(answer, bike: place.bikeNumber, since: held.at, sentAt: held.sentAt, now: Date(), booking: bookingId, bookings: bookings)
                     }
@@ -343,10 +357,10 @@ struct BikeActionSheet: View {
             switch settled {
             case .done?:
                 Haptics.success()
-                guard action == .book else { return trip == nil ? ended() : started(trip, sentAt: nil) }
+                guard action == .book else { return if trip == nil, let over { ended(over) } else { started(trip, sentAt: held.sentAt ?? held.at, late: true) } }
                 await model.loadBookings(force: true)
                 done(.book)
-                confirmBooking()
+                confirmBooking(late: true)
                 dismiss()
             case .refused(let answer)?:
                 Haptics.refused()

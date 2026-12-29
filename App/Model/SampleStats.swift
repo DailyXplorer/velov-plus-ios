@@ -55,6 +55,7 @@ extension SampleData {
 
 extension SampleService {
     func stats() async throws -> Stats {
+        if screen == .statsRefreshFails, Self.calls.date(.stats) != nil { throw NetworkFailure(code: URLError.timedOut.rawValue, elapsed: 30) }
         account()
         return SampleData.stats()
     }

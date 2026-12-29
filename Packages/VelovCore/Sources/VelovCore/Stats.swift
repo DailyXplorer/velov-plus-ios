@@ -209,10 +209,12 @@ private func longestStreak(_ days: [String]) -> Int? {
 
 private func minutes(_ trip: Trip) -> Int { Int((trip.duration ?? 0).rounded()) }
 
+public func countedTrips(_ trips: [Trip]) -> [Trip] { trips.filter { $0.status != "REVERSED" } }
+
 public func periodStats(_ period: StatsPeriod, _ input: StatsInput) -> PeriodStats {
     let today = parisTime(input.now)
     let unit: PeriodStats.Unit = period == .days30 ? .day : .month
-    let located: [(trip: Trip, at: ParisTime?)] = input.trips.filter { $0.status != "REVERSED" }.map { (trip: $0, at: $0.startedAt.map(parisTime)) }
+    let located: [(trip: Trip, at: ParisTime?)] = countedTrips(input.trips).map { (trip: $0, at: $0.startedAt.map(parisTime)) }
     var firstMonth = today.month
     for item in located { if let at = item.at, at.month < firstMonth { firstMonth = at.month } }
     let start = switch period {

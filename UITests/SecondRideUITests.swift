@@ -30,6 +30,12 @@ final class SecondRideUITests: XCTestCase {
         confirm(launch("secondMaxed", until: "ce vélo utilisera votre invitation"))
     }
 
+    func testARefusalStillSaysWhatTheNextTryUses() {
+        let app = launch("secondRefused", until: "Elle reste enregistrée")
+        XCTAssertTrue(element(app, "ce vélo utilisera votre invitation").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Réessayer"].exists)
+    }
+
     func testMissingPointsLeaveNothingToConfirm() {
         let app = launch("secondShort", until: "Il vous manque 12")
         XCTAssertFalse(app.buttons["Confirmer"].exists)

@@ -23,7 +23,7 @@ final class TripEndTests: XCTestCase {
 
     func testARatingPostsTheStarsVoteOnceAndKeepsTheRawStatusOfARefusal() async throws {
         let auth = WriteAuth(accountId: "acc-1", token: "app", identity: "user")
-        let server = MockServer { _, _ in .status(200, body: "{}") }
+        let server = MockServer { _, _ in .json(["bikeId": 20449, "recommended": false, "contract": "lyon", "rating": 60]) }
         let ok = try await Writes.rate(auth, tripId: "trip-1", bikeNumber: 20449, vote: StarRating.vote(2), http: server.transport)
         XCTAssertTrue(ok.ok)
         XCTAssertEqual(server.calls.map(\.bodyText), [#"{"bikeId":20449,"recommended":false,"contract":"lyon","rating":60}"#])
@@ -143,12 +143,32 @@ final class TripEndTests: XCTestCase {
         let third = Harness(clock: now)
         let last = self.watch(third)
         last.follow(nil)
-        let earlier = Trip(id: "earlier", status: "FINISHED", startedAt: now.addingTimeInterval(-300), endedAt: now.addingTimeInterval(60),
+        let earlier = Trip(id: "earlier", status: "FINISHED", startedAt: now.addingTimeInterval(-Reconcile.startSlack - 1), endedAt: now.addingTimeInterval(60),
                            bikeNumber: 20449, isRated: false)
         third.answers = Array(repeating: .success(TripCheck(ongoing: [], latest: earlier)), count: 6)
         for _ in 0..<6 { await fire(third) }
         XCTAssertFalse(last.active)
         XCTAssertTrue(third.docked.isEmpty, "a trip started before the unlock window is not this unlock's")
+    }
+
+    func testARideOverBeforeTheUnlockIsAnsweredDocksFromTheHourItWasSent() async {
+        for (sentAt, docked) in [(now.addingTimeInterval(-90), ["t-1"]), (nil, [])] as [(Date?, [String])] {
+            let harness = Harness(clock: now)
+            let watch = watch(harness)
+            watch.follow(nil, bike: 20449, sentAt: sentAt)
+            let ride = Trip(id: "t-1", status: "FINISHED", startedAt: now.addingTimeInterval(-85), endedAt: now.addingTimeInterval(-10), bikeNumber: 20449, isRated: false)
+            harness.answers = [.success(TripCheck(ongoing: [], latest: ride))]
+            await fire(harness)
+            XCTAssertEqual(harness.docked.map(\.0), docked)
+        }
+    }
+
+    func testAnUnlockIsGivenFiveMinutesOfClockDifference() {
+        let ride = { (early: TimeInterval) in
+            Trip(id: "t-1", status: "FINISHED", startedAt: self.now.addingTimeInterval(-early), endedAt: self.now.addingTimeInterval(60), bikeNumber: 7, isRated: false)
+        }
+        XCTAssertTrue(riddenSince(ride(299), bike: 7, sentAt: now))
+        XCTAssertFalse(riddenSince(ride(301), bike: 7, sentAt: now))
     }
 
     func testARideHiddenInTheBackgroundAfterAnUnlockStillDocksWithTheTripThatStartedAfterIt() async {
@@ -241,6 +261,101 @@ final class TripEndTests: XCTestCase {
         XCTAssertFalse(watch.active)
         XCTAssertEqual(harness.checks, 539, "3 h of 20 s rounds, the last one only stops")
         XCTAssertTrue(harness.docked.isEmpty)
+    }
+
+    func testComingBackAfterThreeHoursChecksAtOnceAndFollowsTheRideAgain() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("t-1")
+        harness.visible = false
+        await watch.visibilityChanged()
+        harness.clock += 3 * 3600 + 35 * 60
+        harness.visible = true
+        harness.answers = [.success(TripCheck(ongoing: [], latest: finished("t-1", endedMinutesAgo: -210)))]
+        await watch.visibilityChanged()
+        XCTAssertEqual(harness.checks, 1)
+        XCTAssertEqual(harness.docked.map(\.0), ["t-1"])
+
+        let longer = Harness(clock: now)
+        let open = self.watch(longer)
+        open.follow("t-2")
+        longer.answers = Array(repeating: .success(riding("t-2")), count: 600)
+        while open.active { await fire(longer) }
+        XCTAssertEqual(longer.pending, 0, "nothing is sent after three hours on screen")
+        longer.clock += 3600
+        await open.visibilityChanged()
+        XCTAssertTrue(open.active)
+        XCTAssertEqual(longer.checks, 540)
+        XCTAssertEqual(longer.pending, 1)
+        while open.active { await fire(longer) }
+        open.follow("t-2")
+        XCTAssertTrue(open.active, "a refresh that still lists the ride starts the three hours again")
+    }
+
+    func testARideReturnedBeforeAnotherOneStartedIsStillAnnounced() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("a")
+        harness.answers = Array(repeating: .success(riding("b")), count: 7) + [.success(TripCheck(ongoing: [], latest: finished("b", endedMinutesAgo: -3)))]
+        for _ in 0..<6 { await fire(harness) }
+        XCTAssertTrue(harness.docked.isEmpty, "the history has two minutes to show the first ride")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a"])
+        XCTAssertTrue(watch.active, "the second ride is still followed")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a", "b"])
+        XCTAssertFalse(watch.active)
+        watch.follow("a")
+        XCTAssertFalse(watch.active, "an announced ride is never followed again")
+    }
+
+    func testAnUnlockDuringARideKeepsBothFollowedAndIgnoresAnotherBikesEnd() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("a")
+        watch.follow(nil, bike: 7)
+        var first = finished("a", endedMinutesAgo: 0)
+        first.startedAt = now
+        var second = Trip(id: "b", status: "FINISHED", startedAt: now.addingTimeInterval(15), endedAt: now.addingTimeInterval(30), bikeNumber: 7, isRated: false)
+        harness.answers = [.success(TripCheck(ongoing: [], latest: first)), .success(TripCheck(ongoing: [], latest: second))]
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a"])
+        XCTAssertTrue(watch.active, "bike 7 may still leave")
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["a", "b"])
+
+        let other = Harness(clock: now)
+        let next = self.watch(other)
+        next.follow(nil, bike: 8)
+        second.endedAt = now
+        other.answers = [.success(TripCheck(ongoing: [], latest: second))]
+        await fire(other)
+        XCTAssertTrue(other.docked.isEmpty)
+        XCTAssertTrue(next.active)
+    }
+
+    func testARideTheHistoryShowsLateIsAnnouncedOnceThen() {
+        var late = LateEnds()
+        late.wait("a")
+        XCTAssertEqual(late.shown(in: nil), [])
+        XCTAssertEqual(late.shown(in: [finished("b", endedMinutesAgo: 1)]), [])
+        XCTAssertEqual(late.shown(in: [finished("b", endedMinutesAgo: 1), finished("a", endedMinutesAgo: 4)]).map(\.id), ["a"])
+        XCTAssertEqual(late.shown(in: [finished("a", endedMinutesAgo: 4)]), [])
+        late.wait("c")
+        late.clear()
+        XCTAssertEqual(late.shown(in: [finished("c", endedMinutesAgo: 1)]), [])
+    }
+
+    func testEveryEndedRideWaitsForItsOwnSheet() {
+        var queue = EndedQueue()
+        queue.add(finished("a", endedMinutesAgo: 9))
+        queue.add(finished("b", endedMinutesAgo: 1))
+        queue.add(finished("a", endedMinutesAgo: 9))
+        XCTAssertEqual(queue.next()?.id, "a")
+        queue.add(finished("c", endedMinutesAgo: 0))
+        queue.remove("b")
+        XCTAssertEqual(queue.next()?.id, "c")
+        XCTAssertNil(queue.next())
     }
 
     func both(_ ids: String..., latest: Trip? = nil) -> Result<TripCheck, Error> {
@@ -411,7 +526,7 @@ final class TripEndTests: XCTestCase {
             if url.hasSuffix("/client_tokens") { return .json(["accessToken": "app"]) }
             if url.hasSuffix("/accounts/person%40example.com/id") { return .json(accountId) }
             if url.hasSuffix("/trips/ongoing") { return .json(ongoingTrips.value) }
-            if url.hasSuffix("/trips?status=FINISHED") {
+            if url.hasSuffix("/trips?status=FINISHED&status=ERROR&status=REVERSED") {
                 return .json([["id": "t-8", "status": "FINISHED", "startDateTime": "2026-10-29T09:00:00", "endDateTime": "2026-10-29T09:20:00"],
                               ["id": "t-9", "status": "FINISHED", "startDateTime": "2026-10-29T10:00:00", "endDateTime": "2026-10-29T10:12:00"]])
             }
@@ -425,10 +540,15 @@ final class TripEndTests: XCTestCase {
         XCTAssertNil(riding.latest)
         XCTAssertFalse(riding.historyRead)
         XCTAssertFalse(server.calls.contains { $0.url.contains("status=FINISHED") })
+        let asked = try await api.tripCheck(identity, history: true)
+        XCTAssertEqual(asked.ongoing?.map(\.id), ["t-9"])
+        XCTAssertEqual(asked.recent.map(\.id), ["t-8", "t-9"], "a check of a second unlock reads the history even while a ride goes on")
+        XCTAssertTrue(asked.historyRead)
         ongoingTrips.value = []
         let docked = try await api.tripCheck(identity)
         XCTAssertEqual(docked.ongoing, [])
         XCTAssertEqual(docked.latest?.id, "t-9")
+        XCTAssertEqual(docked.recent.map(\.id), ["t-8", "t-9"])
         XCTAssertEqual(server.calls.filter { $0.method != "GET" }.map(\.url), ["https://api.cyclocity.fr/auth/environments/PRD/client_tokens"])
 
         let down = MockServer { call, _ in

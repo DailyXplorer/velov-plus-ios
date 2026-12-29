@@ -53,8 +53,10 @@ struct ProfilePage: View {
     @Environment(\.dismiss) private var dismiss
     @State private var draft: ProfileDraft?
     @State private var error: String?
+    @State private var notice: String?
     @State private var review: ProfileReview?
     @State private var saved = false
+    @State private var differing: ProfileBody?
     @FocusState private var focus: ProfileField?
 
     private var profile: Profile? { model.dashboard?.profile }
@@ -65,19 +67,36 @@ struct ProfilePage: View {
             if let profile, draft != nil { form(profile) }
         }
         .modifier(LeaveGuard(dirty: dirty))
-        .onChange(of: profile?.email, initial: true) { if draft == nil, let profile { draft = ProfileDraft(profile) } }
-        .sheet(item: $review, onDismiss: { if saved { dismiss() } }) { review in
-            WriteDialog(title: "Enregistrer les modifications\u{a0}?", key: OperationKey.profile, intent: profileIntent(review.body), run: {
+        .onChange(of: profile, initial: true) { old, new in
+            guard let new else { return }
+            draft = draft.flatMap { draft in old.map { draft.rebased(from: $0, to: new) } } ?? draft ?? ProfileDraft(new)
+        }
+        .sheet(item: $review, onDismiss: closed) { review in
+            WriteDialog(title: "Enregistrer les modifications\u{a0}?", key: OperationKey.profile, intent: profile.map { profileIntent(review.body, before: $0) } ?? [:], run: {
                 await attempt { try await model.service.updateProfile(review.body) }
             }, check: { intent in
-                profileCheck(intent, after: try await model.service.dashboard().profile)
-            }, done: { _ in done() })
+                let check = profileCheck(intent, after: try await model.service.dashboard().profile)
+                differing = check == .different && isProfileChange(intent, review.body) ? review.body : nil
+                if check == .different { Task { await model.loadDashboard() } }
+                return check
+            }, done: { done(isProfileChange($0, review.body)) })
         }
     }
 
-    private func done() {
-        saved = true
-        if let profile { draft = ProfileDraft(profile) }
+    private func closed() {
+        if saved { return dismiss() }
+        guard let sent = differing, let profile, model.operations.get(OperationKey.profile) == nil else { return }
+        differing = nil
+        draft = draft?.dropping(sent, for: profile)
+    }
+
+    private func done(_ mine: Bool) {
+        saved = mine
+        if !mine {
+            notice = "Votre modification précédente est enregistrée. Appuyez de nouveau sur Enregistrer pour envoyer celle-ci."
+        } else if let profile {
+            draft = ProfileDraft(profile)
+        }
         Task { await model.loadDashboard() }
     }
 
@@ -99,7 +118,7 @@ struct ProfilePage: View {
                         options: countries.contains { $0.value == country } ? countries : countries + [.init(value: country, label: country)],
                         layout: .stacked, autoOpen: model.snapshot == .choiceSheet)
             FormField(label: "Téléphone", text: binding(\.phone), maxLength: 20, keyboard: .phonePad, content: .telephoneNumber, focus: $focus, field: .phone)
-            if let error { FormError(error) }
+            if let error { FormError(error) } else if let notice { Note(text: notice) }
             PairedActions {
                 PillButton("Annuler", variant: .ghost, fullWidth: true) { model.leave(.back(.account)) }
                 PillButton("Enregistrer", fullWidth: true) { submit(profile) }
@@ -110,6 +129,7 @@ struct ProfilePage: View {
 
     private func submit(_ profile: Profile) {
         guard let draft else { return }
+        notice = nil
         switch reviewProfile(profile, draft) {
         case nil: error = "Vous n’avez rien modifié."
         case .failure(let problem)?: error = problem.message

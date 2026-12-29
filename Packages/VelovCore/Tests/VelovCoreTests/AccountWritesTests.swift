@@ -13,7 +13,8 @@ final class AccountWritesTests: XCTestCase {
     }
 
     func testAProfileChangeIsAPatchOfTheAccountWithOnlyTheChangedFieldsInTheAppsOrder() async throws {
-        let server = MockServer { _, _ in .json([:]) }
+        let auth = auth
+        let server = MockServer { _, _ in .json(["id": auth.accountId]) }
         let body = ProfileBody(address: ProfileAddress(name: " 1 rue Exemple ", complement: ""), country: "FR", phoneNumber: "+33600000000")
         let outcome = try await Writes.setProfile(auth, body, http: server.transport)
         XCTAssertTrue(outcome.ok)
@@ -46,9 +47,9 @@ final class AccountWritesTests: XCTestCase {
     func testAHeldProfileChangeKeepsNoPersonalValueAndIsStillChecked() {
         let before = Profile(firstName: "Ada", lastName: "Lovelace", email: "person@example.com", locked: false, complete: true, phoneNumber: "+33612345678",
                              address: "1 rue de la République", addressComplement: nil, zipCode: "69002", city: "Lyon", country: "FR", favorites: [])
-        let intent = profileIntent(ProfileBody(city: "Villeurbanne", phoneNumber: "+33698765432"))
+        let intent = profileIntent(ProfileBody(city: "Villeurbanne", phoneNumber: "+33698765432"), before: before)
         let stored = intent.map { "\($0.key)=\($0.value)" }.joined(separator: "&").lowercased()
-        for value in ["villeurbanne", "698765432"] { XCTAssertFalse(stored.contains(value), value) }
+        for value in ["villeurbanne", "698765432", "612345678", "lyon"] { XCTAssertFalse(stored.contains(value), value) }
         var after = before
         after.city = "Villeurbanne"
         after.phoneNumber = "+33698765432"
@@ -57,7 +58,7 @@ final class AccountWritesTests: XCTestCase {
         after.city = "VILLEURBANNE"
         XCTAssertEqual(profileCheck(intent, after: after), .applied)
         after.phoneNumber = "+33600000000"
-        XCTAssertEqual(profileCheck(intent, after: after), .unchanged)
+        XCTAssertEqual(profileCheck(intent, after: after), .different)
     }
 
     func testTheProfileBodyAcceptsOnlyTheDocumentedFieldsTrimmedAndAtLeastOneOfThem() {
@@ -82,6 +83,9 @@ final class AccountWritesTests: XCTestCase {
         XCTAssertEqual(normalizePhone("0041 79 123 45 67", country: "CH"), "+41791234567")
         XCTAssertEqual(normalizePhone("+33 6 12 34 56 78", country: "BE"), "+33612345678")
         XCTAssertEqual(normalizePhone("0612345678", country: "BE"), "0612345678")
+        XCTAssertEqual(normalizePhone("+33 (0)6 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("0033 (0) 6 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("(0)6 12 34 56 78", country: "FR"), "+33612345678")
     }
 
     func testAnAccountWriteAnswered2xxWithAPageInsteadOfDataStaysUncertainAndIsSentOnce() async throws {
@@ -106,6 +110,27 @@ final class AccountWritesTests: XCTestCase {
         }
     }
 
+    func testAnAnswerThatDoesNotConfirmTheChangeStaysUncertainAndIsSentOnce() async throws {
+        let auth = auth
+        let writes: [(String, (HTTPTransport) async throws -> Outcome, Reply, [Reply])] = [
+            ("favourite added", { try await Writes.setFavorite(auth, station: 2002, on: true, http: $0) }, .status(200, body: "2002"), [.status(200, body: "2003"), .json([:]), .json(["error": "maintenance"])]),
+            ("favourite removed", { try await Writes.setFavorite(auth, station: 2002, on: false, http: $0) }, .status(204), [.status(200, body: "2002"), .json([:])]),
+            ("profile", { try await Writes.setProfile(auth, ProfileBody(city: "Lyon"), http: $0) }, .json(["id": auth.accountId]), [.json([:]), .json(["id": "acc-2"])]),
+            ("autoSpend", { try await Writes.setAutoSpend(auth, true, http: $0).outcome }, .json(["autoSpend": true]), [.json([:]), .json(["autoSpend": false])]),
+            ("renewal", { try await Writes.setAutoRenewal(auth, subscriptionId: "sub-1", autoRenewal: true, http: $0) }, .json([Guesses.autoRenewalField: true]), [.json([Guesses.autoRenewalField: false])])
+        ]
+        for (name, send, confirmed, others) in writes {
+            let done = try await send(MockServer { _, _ in confirmed }.transport)
+            XCTAssertTrue(done.ok, name)
+            for reply in others {
+                let server = MockServer { _, _ in reply }
+                let outcome = try await send(server.transport)
+                XCTAssertEqual([outcome.ok, outcome.isUncertain], [false, true], "\(name) \(reply)")
+                XCTAssertEqual(server.calls.count, 1, name)
+            }
+        }
+    }
+
     func testTheWritesVelovAnswersEmptyOrWithDataStillSucceed() async throws {
         for reply in [Reply.status(204), .status(200)] {
             let favourite = try await Writes.setFavorite(auth, station: 2002, on: true, http: MockServer { _, _ in reply }.transport)
@@ -113,7 +138,8 @@ final class AccountWritesTests: XCTestCase {
             let contact = try await Writes.contactMail(auth, ContactBody(complaintType: "TRIP", message: "Bonjour"), http: MockServer { _, _ in reply }.transport)
             XCTAssertEqual([favourite.ok, renewal.ok, contact.ok], [true, true, true], "\(reply)")
         }
-        let profile = try await Writes.setProfile(auth, ProfileBody(city: "Lyon"), http: MockServer { _, _ in .json([:]) }.transport)
+        let accountId = auth.accountId
+        let profile = try await Writes.setProfile(auth, ProfileBody(city: "Lyon"), http: MockServer { _, _ in .json(["id": accountId]) }.transport)
         XCTAssertTrue(profile.ok)
         let pdf = Data("%PDF-1.4 receipt".utf8).base64EncodedString()
         let receipt = try await Writes.receipt(auth, subscriptionId: "sub-1", periodId: "p-1",
@@ -230,6 +256,10 @@ final class AccountWritesTests: XCTestCase {
         XCTAssertEqual(fullStations(stations, query: "", position: GeoPoint(lat: 0, lon: 0)).map(\.number), [2, 1])
         XCTAssertEqual(fullStations(stations, query: "etoile", position: nil).map(\.number), [1])
         XCTAssertEqual(fullStations(stations, query: "2", position: nil).map(\.number), [2])
+        var villette = base; villette.number = 3001; villette.name = "Part-Dieu / Villette"
+        for query in ["part dieu", "Villette ", "villette part", "gare part-dieu"] {
+            XCTAssertEqual(fullStations(stations + [villette], query: query, position: nil).map(\.number), [3001], query)
+        }
     }
 
     func parts(_ call: Call) -> [(String, String)] {

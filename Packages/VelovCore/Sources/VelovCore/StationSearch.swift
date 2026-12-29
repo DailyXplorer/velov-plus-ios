@@ -4,10 +4,6 @@ public enum StationFilter: String, Hashable, Sendable { case all, favorites, ava
 
 private let french = Locale(identifier: "fr_FR")
 
-public func fold(_ value: String) -> String {
-    value.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: french).trimmingCharacters(in: .whitespaces)
-}
-
 extension Station {
     public func matches(_ filter: StationFilter, favorites: Set<Int>) -> Bool {
         switch filter {
@@ -54,11 +50,15 @@ private let generic: Set<String> = ["gare", "station", "place", "rue", "metro", 
 private let sameWord = ["st": "saint", "ste": "sainte"]
 
 private func words(_ text: String) -> [String] {
-    fold(text).split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map { sameWord[String($0)] ?? String($0) }
+    text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: french)
+        .replacingOccurrences(of: "œ", with: "oe").replacingOccurrences(of: "æ", with: "ae")
+        .split { !($0.isASCII && ($0.isLetter || $0.isNumber)) }.map(String.init)
 }
 
 private func holds(_ terms: [String], in has: [String]) -> Bool {
-    terms.allSatisfy { term in has.contains { $0.hasPrefix(term) } }
+    terms.allSatisfy { term in
+        has.contains { word in [word, sameWord[word] ?? word].contains { $0.hasPrefix(term) || $0.hasPrefix(sameWord[term] ?? term) } }
+    }
 }
 
 public func nameMatches(_ station: Station, _ query: String) -> Bool {
@@ -77,7 +77,7 @@ public func searchStations(_ stations: [Station], _ query: String) -> [Station] 
 }
 
 public func locateMessage(failure: String?, supplied: Bool) -> String? {
-    failure ?? (supplied ? nil : "Aucune station ouverte ne correspond à ce filtre.")
+    failure ?? (supplied ? nil : Messages.noneOpen)
 }
 
 public struct RankedStations: Equatable, Sendable {

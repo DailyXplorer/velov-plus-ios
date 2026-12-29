@@ -3,7 +3,7 @@ import SwiftUI
 import VelovCore
 
 extension SnapshotScreen {
-    var showsStats: Bool { [.stats, .statsCharts, .statsTipFirst, .statsTipMiddle, .statsTipLast, .statsHeatmap, .statsHeatTip, .statsDonut, .statsRecords, .statsBike, .statsEnd].contains(self) }
+    var showsStats: Bool { [.stats, .statsRefreshFails, .statsCharts, .statsTipFirst, .statsTipMiddle, .statsTipLast, .statsHeatmap, .statsHeatTip, .statsDonut, .statsRecords, .statsBike, .statsEnd].contains(self) }
 }
 
 struct StatsLink: View {
@@ -100,7 +100,7 @@ struct StatsPage: View {
             .task {
                 if let cached = model.statsCache.get(account) { state = .ready(cached) } else { await load() }
                 let anchors: [SnapshotScreen: String] = [.statsCharts: "panel-charts", .statsTipFirst: "panel-charts", .statsTipMiddle: "panel-charts", .statsTipLast: "panel-charts", .statsHeatTip: "panel-heatmap", .statsDonut: "panel-donut", .statsHeatmap: "panel-heatmap", .statsRecords: "panel-records", .statsBike: "panel-records"]
-                guard let snapshot = model.snapshot, snapshot != .stats, snapshot.showsStats else { return }
+                guard let snapshot = model.snapshot, snapshot != .stats, snapshot != .statsRefreshFails, snapshot.showsStats else { return }
                 try? await Task.sleep(nanoseconds: 1_500_000_000)
                 proxy.scrollTo(anchors[snapshot] ?? "stats-end", anchor: anchors[snapshot] == nil ? .bottom : .top)
             }
@@ -144,6 +144,7 @@ struct StatsPage: View {
         if refresh, state.value != nil { model.statsChanged() } else { state = .loading }
         switch await model.loadStats() {
         case .success(let stats)?: state = .ready(stats)
+        case .failure? where refresh && state.value != nil: model.showToast(Messages.refreshFailed)
         case .failure(let error)?: state = .failed(LoadFailure(error, Self.unavailable))
         case nil: break
         }

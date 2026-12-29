@@ -7,7 +7,7 @@ extension VelovAPI {
         try await statsMemo.get(identity.email) { [self] in
             let account = "/accounts/\(try await accountId(identity))"
             let history = try await collectPages(id: \.id) { page in
-                try RawTrip.list(try await self.read("\(account)/trips?status=FINISHED&status=ERROR&status=REVERSED&page=\(page)&size=\(Self.tripPageSize)",
+                try RawTrip.list(try await self.read("\(account)/trips?\(Self.pastTrips)&page=\(page)&size=\(Self.tripPageSize)",
                                                      identity, accept: "application/vnd.trip.v6+json"))
             }
             let ledger = try? await rewardLedger(account: account, identity)

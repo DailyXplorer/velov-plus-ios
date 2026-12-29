@@ -219,6 +219,26 @@ final class OperationsTests: XCTestCase {
         XCTAssertTrue(Outcome(ok: false, httpStatus: 0).isUncertain)
     }
 
+    func testABookingCheckedAfterFifteenMinutesNeverSaysNothingWasRecorded() async {
+        let at = date("2026-10-29T12:00:00")
+        let settled = await settle(lost, at: at, now: { at.addingTimeInterval(900) }) { .lapsed }
+        guard case .refused(let answer) = settled else { return XCTFail("expected a refusal, got \(settled)") }
+        XCTAssertEqual(answer.message, "Ce vélo n’est plus réservé, mais 10 points ont peut-être été débités. Vous pouvez réessayer.")
+        XCTAssertTrue(answer.allowsSameBike)
+    }
+
+    func testAnUnlockIsNotProvedByARideThatEndedBeforeItNorHiddenByALaterOne() {
+        let sent = date("2026-10-29T10:04:00"), late = sent.addingTimeInterval(600)
+        let ride = { (id: String, bike: Int?, start: Double, end: Double) in
+            Trip(id: id, status: "FINISHED", startedAt: sent.addingTimeInterval(start), endedAt: sent.addingTimeInterval(end), bikeNumber: bike)
+        }
+        let check = { (recent: [Trip]) in unlockCheck(TripCheck(ongoing: [], latest: latestFinished(recent), recent: recent), bike: 7, since: sent.addingTimeInterval(20), sentAt: sent, now: late) }
+        XCTAssertEqual(check([ride("before", 7, -110, -60)]), .unchanged, "the same bike was returned before the request")
+        XCTAssertEqual(check([ride("mine", 7, 30, 300), ride("next", 8, 320, 500)]), .applied, "a later ride does not hide this one")
+        XCTAssertEqual(check([ride("unnamed", nil, 30, 300)]), .unknown, "a ride without a bike number may be this one")
+        XCTAssertEqual(check([ride("unnamed", nil, -3600, -1800)]), .unchanged)
+    }
+
     func testSettleReadsTheRealStateOnlyWhenTheOutcomeIsUncertain() async {
         let at = date("2026-10-29T12:00:00")
         let late = { at.addingTimeInterval(Reconcile.historyLag) }
@@ -323,9 +343,14 @@ final class OperationsTests: XCTestCase {
         let since = date("2026-10-29T12:00:00")
         let riding = TripCheck(ongoing: [Trip(id: "t", status: "STARTED", startedAt: since, bikeNumber: 7)], latest: nil)
         XCTAssertEqual(unlockCheck(riding, bike: 7, since: since, now: since), .applied)
-        let other = TripCheck(ongoing: [Trip(id: "t", status: "STARTED", startedAt: since, bikeNumber: 8)], latest: nil)
+        let first = Trip(id: "t", status: "STARTED", startedAt: since, bikeNumber: 8)
+        let other = TripCheck(ongoing: [first], latest: nil, historyRead: false)
         XCTAssertEqual(unlockCheck(other, bike: 7, since: since, now: since), .unknown)
         XCTAssertEqual(unlockCheck(other, bike: 7, since: since, now: since.addingTimeInterval(180)), .unknown, "another bike riding is no proof")
+        XCTAssertEqual(unlockCheck(TripCheck(ongoing: [first], latest: nil), bike: 7, since: since, now: since.addingTimeInterval(180)), .unchanged, "once the history is read, a first ride hides nothing")
+        XCTAssertEqual(unlockCheck(TripCheck(ongoing: [first], latest: nil), bike: 7, since: since, now: since.addingTimeInterval(60)), .unknown)
+        let nameless = TripCheck(ongoing: [Trip(id: "t", status: "STARTED", startedAt: since)], latest: nil)
+        XCTAssertEqual(unlockCheck(nameless, bike: 7, since: since, now: since.addingTimeInterval(180)), .unknown, "a ride without its bike number may be this one")
         let docked = TripCheck(ongoing: [], latest: Trip(id: "t", startedAt: since.addingTimeInterval(-20), bikeNumber: 7))
         XCTAssertEqual(unlockCheck(docked, bike: 7, since: since, now: since.addingTimeInterval(600)), .applied)
         let older = TripCheck(ongoing: [], latest: Trip(id: "t", startedAt: since.addingTimeInterval(-3600), bikeNumber: 7))
@@ -343,12 +368,15 @@ final class OperationsTests: XCTestCase {
         XCTAssertEqual(unlockCheck(older, bike: 7, since: since, now: late, booking: "bk-7", bookings: nil), .unknown)
 
         let booking = Booking(id: "bk", stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: 7, endsAt: nil, lat: nil, lon: nil)
-        XCTAssertEqual(bookingCheck([booking], bike: 7), .applied)
-        XCTAssertEqual(bookingCheck([booking], bike: 8), .unchanged)
+        XCTAssertEqual(bookingCheck([booking], bike: 7, sentAt: since, now: late), .applied)
+        XCTAssertEqual(bookingCheck([booking], bike: 8, sentAt: since, now: late), .unchanged)
         let anonymous = Booking(id: "bk-x", stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: nil, endsAt: nil, lat: nil, lon: nil)
-        XCTAssertEqual(bookingCheck([anonymous], bike: 8), .unknown, "a booking without a bike number may be ours")
-        XCTAssertEqual(bookingCheck([anonymous, booking], bike: 7), .applied)
-        XCTAssertEqual(bookingCheck([], bike: 7), .unchanged)
+        XCTAssertEqual(bookingCheck([anonymous], bike: 8, sentAt: since, now: late), .unknown, "a booking without a bike number may be ours")
+        XCTAssertEqual(bookingCheck([anonymous, booking], bike: 7, sentAt: since, now: late), .applied)
+        XCTAssertEqual(bookingCheck([], bike: 7, sentAt: since, now: late), .unchanged)
+        XCTAssertEqual(bookingCheck([], bike: 7, sentAt: since, now: since.addingTimeInterval(899)), .unchanged)
+        XCTAssertEqual(bookingCheck([], bike: 7, sentAt: since, now: since.addingTimeInterval(900)), .lapsed, "a booking made then has run out")
+        XCTAssertEqual(bookingCheck([anonymous], bike: 7, sentAt: since, now: since.addingTimeInterval(900)), .unknown)
     }
 
     func dashboard(autoSpend: Bool? = true, favorites: [Int] = [2002], renewal: Bool? = false, rated: Bool? = true, balance: Double? = 150, movements: [RewardMovement] = []) -> Dashboard {
@@ -358,6 +386,52 @@ final class OperationsTests: XCTestCase {
         let subscription = Subscription(id: "sub-1", title: "Vélo’v Annuel", type: "LT", validUntil: nil, active: true, autoRenewal: renewal, autoRenewalAllowed: true)
         return Dashboard(profile: profile, rewards: rewards, subscription: .current(subscription), paymentValid: true, receipts: nil,
                          trips: [Trip(id: "t-1", isRated: rated)], ongoing: [], bookings: 0, updatedAt: date("2026-10-29T12:00:00"), warnings: [])
+    }
+
+    func testAnUnlockIsProvedByARideCancelledAfterwardsNeverByAnErrorWithoutAnEnd() {
+        let sent = Date(timeIntervalSince1970: 1_800_000_000)
+        func ride(_ status: String, ended: Bool, bike: Int = 7) -> Trip {
+            Trip(id: "t-1", status: status, startedAt: sent.addingTimeInterval(10), endedAt: ended ? sent.addingTimeInterval(300) : nil, bikeNumber: bike)
+        }
+        func check(_ trip: Trip) -> Check { unlockCheck(TripCheck(ongoing: [], latest: nil, recent: [trip]), bike: 7, since: sent, now: sent.addingTimeInterval(600)) }
+        XCTAssertEqual(check(ride("REVERSED", ended: true)), .applied)
+        XCTAssertEqual(check(ride("ERROR", ended: true)), .applied)
+        XCTAssertEqual(check(ride("ERROR", ended: false)), .unknown)
+        XCTAssertEqual(check(ride("ERROR", ended: false, bike: 8)), .unchanged)
+        let kept = TripCheck(ongoing: [], latest: nil, recent: [ride("FINISHED", ended: true, bike: 8), ride("FINISHED", ended: true)])
+        XCTAssertEqual(finishedRide(kept, bike: 7, sentAt: sent)?.bikeNumber, 7, "the ride found is the one announced as over")
+    }
+
+    func testABookingUsedBeforeItsFifteenMinutesAreOverIsNeverSaidToBeUnrecorded() async throws {
+        let sent = Date(timeIntervalSince1970: 1_800_000_000)
+        let now = sent.addingTimeInterval(5 * 60)
+        let ride = Trip(id: "t-1", status: "FINISHED", startedAt: sent.addingTimeInterval(60), endedAt: sent.addingTimeInterval(240), bikeNumber: 7)
+        func check(_ trips: TripCheck) async throws -> Check { try await bookingCheck([], bike: 7, sentAt: sent, now: now) { trips } }
+        let used = try await check(TripCheck(ongoing: [], latest: ride))
+        XCTAssertEqual(used, .lapsed)
+        var riding = ride
+        riding.endedAt = nil
+        let started = try await check(TripCheck(ongoing: [riding], latest: nil))
+        XCTAssertEqual(started, .lapsed)
+        let unread = try await check(TripCheck(ongoing: [], latest: nil, historyRead: false))
+        XCTAssertEqual(unread, .unknown)
+        let none = try await check(TripCheck(ongoing: [], latest: nil))
+        XCTAssertEqual(none, .unchanged)
+        let listed = try await bookingCheck([Booking(id: "b", stationNumber: 2002, stationName: "Bellecour", standNumber: 12, bikeNumber: 7, endsAt: nil, lat: nil, lon: nil)], bike: 7, sentAt: sent, now: now) {
+            XCTFail("a booking still listed needs no other reading")
+            throw CancellationError()
+        }
+        XCTAssertEqual(listed, .applied)
+    }
+
+    func testCoordinatesThatAreNeitherTheOldOnesNorTheOnesSentReleaseTheFormWithTheirOwnMessage() async {
+        let at = Date(timeIntervalSince1970: 1_800_000_000)
+        let early = await settle(lost, at: at, now: { at.addingTimeInterval(Reconcile.historyLag - 1) }) { .different }
+        XCTAssertEqual(early, .uncertain(lost), "the change may still arrive")
+        var expected = lost
+        expected.message = Messages.profileDiffers
+        let later = await settle(lost, at: at, now: { at.addingTimeInterval(Reconcile.historyLag) }) { .different }
+        XCTAssertEqual(later, .refused(expected))
     }
 
     func testEachCheckComparesTheRereadStateWithTheWantedOne() {
@@ -377,29 +451,32 @@ final class OperationsTests: XCTestCase {
 
         let before = dashboard().profile
         let body = ProfileBody(address: ProfileAddress(name: " 2 place Bellecour ", complement: ""), city: "Lyon ")
-        let intent = profileIntent(body)
+        let intent = profileIntent(body, before: before)
         var after = before
         after.address = "2 Place Bellecour"
         XCTAssertEqual(profileCheck(intent, after: after), .applied)
         XCTAssertEqual(profileCheck(intent, after: before), .unchanged)
         after.address = "3 rue Mercière"
-        XCTAssertEqual(profileCheck(intent, after: after), .unchanged)
+        XCTAssertEqual(profileCheck(intent, after: after), .different)
+        XCTAssertEqual(profileCheck(intent.filter { $0.key != "before" }, after: after), .unchanged, "an entry kept by an older version")
+        XCTAssertTrue(isProfileChange(intent, body))
+        XCTAssertFalse(isProfileChange(intent, ProfileBody(city: "Lyon")))
         var renamed = before
         renamed.lastName = "LOVELACE-BYRON"
-        XCTAssertEqual(profileCheck(profileIntent(ProfileBody(lastName: "Lovelace-Byron")), after: renamed), .applied)
+        XCTAssertEqual(profileCheck(profileIntent(ProfileBody(lastName: "Lovelace-Byron"), before: before), after: renamed), .applied)
         XCTAssertEqual(profileCheck([:], after: renamed), .unchanged)
         let legacy = ["profile": #"{"before":[null,["Lovelace"],null,null,null,null,null],"wanted":[null,["lovelace-byron"],null,null,null,null,null]}"#]
         XCTAssertEqual(profileCheck(scrubbedIntent(legacy), after: renamed), .applied)
 
         var edited = before
         edited.city = "Villeurbanne"
-        XCTAssertEqual(profileCheck(intent, after: edited), .unchanged, "the stored intent is checked, not a later draft")
+        XCTAssertEqual(profileCheck(intent, after: edited), .different, "the stored intent is checked, not a later draft")
     }
 
     func testAProfileThatNeverMatchesTheIntentStopsHoldingTheKeyAfterTheLag() async {
         let clock = Clock()
         let operations = store(InMemoryOperationBacking(), clock)
-        let intent = profileIntent(ProfileBody(phoneNumber: "06 98 76 54 32"))
+        let intent = profileIntent(ProfileBody(phoneNumber: "06 98 76 54 32"), before: dashboard().profile)
         XCTAssertEqual(operations.begin(OperationKey.profile, meta: intent), .started)
         operations.finish(OperationKey.profile, lost)
         var normalized = dashboard().profile
@@ -410,7 +487,7 @@ final class OperationsTests: XCTestCase {
         clock.now += Reconcile.historyLag
         let later = await operations.settleHeld(OperationKey.profile) { profileCheck($0, after: normalized) }
         guard case .refused(let answer)? = later else { return XCTFail("expected a refusal, got \(String(describing: later))") }
-        XCTAssertEqual(answer.message, Messages.notApplied)
+        XCTAssertEqual(answer.message, Messages.profileDiffers)
         XCTAssertNil(operations.get(OperationKey.profile))
         XCTAssertEqual(operations.begin(OperationKey.profile), .started)
     }

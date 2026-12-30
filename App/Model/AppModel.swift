@@ -577,6 +577,16 @@ final class AppModel {
         patch { $0.rewards.autoSpend = value }
     }
 
+    func setRenewal(_ value: Bool?, allowed: Bool) {
+        patch { data in
+            guard var subscription = data.subscription.subscription else { return }
+            subscription.autoRenewal = value
+            subscription.autoRenewalAllowed = allowed
+            data.subscription = .current(subscription)
+        }
+        Task { await loadDashboard() }
+    }
+
     func signIn(email: String, code: String) async throws {
         endSession()
         await forgetter.settled()

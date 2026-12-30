@@ -24,7 +24,7 @@ Une écriture, ses lectures préalables et ses relectures restent liées à la s
 
 La notation d’un vélo envoie une note par appui sur « Envoyer » : les étoiles sont le choix et le bouton vaut confirmation. Le téléchargement d’un justificatif est un POST qui ne fait que lire ; il part donc sans confirmation, une requête par appui.
 
-Avant une réservation, l’app relit les identifiants de la station et du vélo, que le corps de la requête exige. Avant « 15 minutes de plus », elle revérifie que la station choisie est pleine et retrouve l’abonnement qui loue réellement le vélo. Avant un changement du renouvellement automatique, elle vérifie que Vélo’v l’autorise, puis relit l’état réel ; si cette relecture échoue, l’écriture n’est pas répétée et l’état reste inconnu. Un corps invalide ne quitte jamais le téléphone.
+Avant une réservation, l’app relit les identifiants de la station et du vélo, que le corps de la requête exige. Avant « 15 minutes de plus », elle revérifie que la station choisie est pleine et retrouve l’abonnement qui loue réellement le vélo. Avant un changement du renouvellement automatique, elle vérifie que Vélo’v l’autorise, puis relit l’état réel ; si cette relecture échoue, l’écriture n’est pas répétée et l’état reste inconnu. La valeur obtenue, ou celle qu’une vérification prouve plus tard, met à jour le compte affiché (`AppModel.setRenewal`) : une lecture plus ancienne qui arrive ensuite ne la remplace pas, et la question se ferme au lieu de devenir la question inverse. Un corps invalide ne quitte jamais le téléphone.
 
 ## Codes d’invitation
 

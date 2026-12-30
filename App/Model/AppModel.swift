@@ -311,7 +311,7 @@ final class AppModel {
             if let previous = dashboard?.profile.email, previous != data.profile.email { statsChanged() }
             operations.use(account: data.profile.email)
             mapHeld = overviewShowsMap && sheetOpen
-            phase = .ready(data)
+            phase = .ready(data.shown(after: dashboard, docked: docked))
             watchTrips(data)
         case .failure(let error as VelovError) where error.code == .expired:
             expire()

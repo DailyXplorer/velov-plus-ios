@@ -388,6 +388,21 @@ final class OperationsTests: XCTestCase {
                          trips: [Trip(id: "t-1", isRated: rated)], ongoing: [], bookings: 0, updatedAt: date("2026-10-29T12:00:00"), warnings: [])
     }
 
+    func testTheRideOnScreenStaysWhenARefreshCannotReadItAndLeavesOnceDocked() {
+        let going = Trip(id: "going", status: "STARTED"), other = Trip(id: "other", status: "STARTED")
+        var before = dashboard(), unread = dashboard(), foreign = dashboard()
+        before.ongoing = [going, other]
+        unread.ongoing = nil
+        XCTAssertEqual(unread.shown(after: before, docked: []).ongoing, [going, other])
+        XCTAssertEqual(unread.shown(after: before, docked: ["going"]).ongoing, [other])
+        XCTAssertNil(unread.shown(after: nil, docked: []).ongoing, "nothing was known yet")
+        XCTAssertEqual(before.shown(after: nil, docked: ["other"]).ongoing, [going], "an older answer never brings back a ride that ended")
+        XCTAssertEqual(dashboard().shown(after: before, docked: []).ongoing, [], "a list that was read wins")
+        foreign.profile.email = "someone@example.com"
+        foreign.ongoing = nil
+        XCTAssertNil(foreign.shown(after: before, docked: []).ongoing)
+    }
+
     func testAnUnlockIsProvedByARideCancelledAfterwardsNeverByAnErrorWithoutAnEnd() {
         let sent = Date(timeIntervalSince1970: 1_800_000_000)
         func ride(_ status: String, ended: Bool, bike: Int = 7) -> Trip {

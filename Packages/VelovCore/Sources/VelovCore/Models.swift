@@ -147,6 +147,12 @@ public struct Dashboard: Equatable, Sendable {
         self.profile = profile; self.rewards = rewards; self.subscription = subscription; self.paymentValid = paymentValid; self.receipts = receipts
         self.trips = trips; self.ongoing = ongoing; self.bookings = bookings; self.updatedAt = updatedAt; self.warnings = warnings
     }
+
+    public func shown(after previous: Dashboard?, docked: Set<String>) -> Dashboard {
+        var shown = self
+        shown.ongoing = (ongoing ?? (previous?.profile.email == profile.email ? previous?.ongoing : nil))?.filter { !docked.contains($0.id) }
+        return shown
+    }
 }
 
 public struct Station: Equatable, Sendable, Identifiable, Hashable {

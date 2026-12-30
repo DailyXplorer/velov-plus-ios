@@ -137,6 +137,7 @@ final class TripTests: XCTestCase {
         XCTAssertEqual(formatDistance(1_234), "1,2\u{a0}km")
         XCTAssertEqual(formatDistance(2_000), "2\u{a0}km")
         XCTAssertEqual(formatDistance(14_400), "14\u{a0}km")
+        XCTAssertEqual([994, 995, 999, 1000, 1449].map(formatDistance), ["990\u{a0}m", "1\u{a0}km", "1\u{a0}km", "1\u{a0}km", "1,4\u{a0}km"])
         XCTAssertEqual(formatPrice(180).filter { !$0.isWhitespace }, "1,80€")
         XCTAssertEqual(outOfFive(56), "2,8")
         XCTAssertEqual(formatDate(nil), "Date indisponible")

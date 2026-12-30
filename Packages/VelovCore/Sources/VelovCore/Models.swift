@@ -285,3 +285,4 @@ public func normalizePhone(_ raw: String, country: String?) -> String {
     if country == "FR", compact.wholeMatch(of: /0[1-9]\d{8}/) != nil { return "+33" + compact.dropFirst() }
     return compact
 }
+    if let french = compact.wholeMatch(of: /(?:\+|00)330([1-9]\d{8})/) { return "+33" + french.1 }

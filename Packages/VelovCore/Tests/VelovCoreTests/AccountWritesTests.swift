@@ -86,6 +86,9 @@ final class AccountWritesTests: XCTestCase {
         XCTAssertEqual(normalizePhone("+33 (0)6 12 34 56 78", country: "FR"), "+33612345678")
         XCTAssertEqual(normalizePhone("0033 (0) 6 12 34 56 78", country: "FR"), "+33612345678")
         XCTAssertEqual(normalizePhone("(0)6 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("+33 06 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("0033 06 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("+39 06 1234 5678", country: "IT"), "+390612345678", "a zero that belongs to the number stays")
     }
 
     func testAnAccountWriteAnswered2xxWithAPageInsteadOfDataStaysUncertainAndIsSentOnce() async throws {

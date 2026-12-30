@@ -121,7 +121,7 @@ public enum Writes {
     }
 
     static func accountCall(_ url: URL, method: String, headers: [String: String], body: Data?, auth: WriteAuth, failed: String,
-                            unsure: String = Messages.changeNoAnswer, http: HTTPTransport, proves: (JSON) -> Bool = { _ in true }) async throws -> (outcome: Outcome, value: JSON?) {
+                            unsure: String = Messages.changeNoAnswer, unconfirmed: String? = nil, http: HTTPTransport, proves: (JSON) -> Bool = { _ in true }) async throws -> (outcome: Outcome, value: JSON?) {
         let response: HTTPResponse
         do {
             var all = headers
@@ -134,7 +134,7 @@ public enum Writes {
             return (outcome, nil)
         }
         let reply = ErrorReply(response)
-        let outcome = accountOutcome(httpStatus: response.status, readable: reply.value.map(proves) ?? response.body.isEmpty, code: reply.code, detail: reply.detail, failed: failed, unsure: unsure)
+        let outcome = accountOutcome(httpStatus: response.status, readable: reply.value.map(proves) ?? response.body.isEmpty, code: reply.code, detail: reply.detail, failed: failed, unsure: unsure, unconfirmed: unconfirmed)
         return (outcome, outcome.ok ? reply.value : nil)
     }
 

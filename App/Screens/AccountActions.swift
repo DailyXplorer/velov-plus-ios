@@ -309,6 +309,7 @@ struct ContactPage: View {
     @State private var tripId: String
     @State private var error: String?
     @State private var draft: ContactBody?
+    @State private var submitted: ContactBody?
     @State private var asking = false
     @State private var sent = false
 
@@ -384,13 +385,16 @@ struct ContactPage: View {
         }
         error = nil
         draft = body
+        if operationKey.flatMap({ model.operations.get($0) }) == nil { submitted = body }
         asking = true
     }
 
     private func writeAgain() {
         if let operationKey { model.operations.clear(operationKey) }
-        message = ""
-        tripId = "none"
+        if contact == submitted {
+            message = ""
+            tripId = "none"
+        }
         draft = nil
         asking = false
     }

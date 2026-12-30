@@ -134,6 +134,23 @@ final class AccountWritesTests: XCTestCase {
         }
     }
 
+    func testAnAnswerThatConfirmsNothingIsNotCalledASilence() async throws {
+        let auth = auth
+        let writes: [(String, String, (HTTPTransport) async throws -> Outcome)] = [
+            ("Vélo’v n’a pas confirmé la modification. Elle a peut-être été prise en compte.", "Vélo’v ne répond pas. La modification a peut-être été prise en compte.",
+             { try await Writes.setAutoRenewal(auth, subscriptionId: "sub-1", autoRenewal: true, http: $0) }),
+            ("Vélo’v n’a pas confirmé l’envoi. Votre message a peut-être déjà été envoyé.", "Vélo’v ne répond pas. Votre message a peut-être déjà été envoyé.",
+             { try await Writes.contactMail(auth, ContactBody(complaintType: "TRIP", message: "Bonjour"), http: $0) })
+        ]
+        for (answered, silent, send) in writes {
+            for (reply, message) in [(Reply.status(200, body: "<html>"), answered), (.failure(.timedOut), silent), (.status(503), silent)] {
+                let outcome = try await send(MockServer { _, _ in reply }.transport)
+                XCTAssertTrue(outcome.isUncertain)
+                XCTAssertEqual(outcome.message, message, "\(reply)")
+            }
+        }
+    }
+
     func testTheWritesVelovAnswersEmptyOrWithDataStillSucceed() async throws {
         for reply in [Reply.status(204), .status(200)] {
             let favourite = try await Writes.setFavorite(auth, station: 2002, on: true, http: MockServer { _, _ in reply }.transport)

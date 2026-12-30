@@ -33,6 +33,8 @@ public final class SecondRider {
     public private(set) var failed = false
     public private(set) var working = false
     private var reading = false
+    private var refused: Set<String> = []
+    private var noPurchase = false
 
     private var inviteKey: String { OperationKey.invite(digest) }
     private var ticketKey: String { OperationKey.ticket(digest) }
@@ -49,7 +51,9 @@ public final class SecondRider {
     public var loading: Bool { reading || status == nil && !failed }
 
     public var pass: Pass? {
-        status.flatMap { Pass($0, codes: codes, unconfirmed: operations.get(inviteKey)?.status == .uncertain) }
+        let offer = status.flatMap { Pass($0, codes: codes, unconfirmed: operations.get(inviteKey)?.status == .uncertain, refused: refused) }
+        if noPurchase, case .points? = offer { return .closed }
+        return offer
     }
 
     public var unsure: Outcome? {
@@ -87,7 +91,7 @@ public final class SecondRider {
         switch pass {
         case .ready: return .ready
         case .code(let code): return await convert(code, kept: true)
-        case .points(let cost): return await obtain(cost)
+        case .points(let cost): return noPurchase ? .stopped : await obtain(cost)
         case .short, .held, .closed: return .stopped
         }
     }
@@ -97,7 +101,7 @@ public final class SecondRider {
 
     private func obtain(_ cost: Int) async -> Prepared {
         do {
-            if let saved = try PromoStore.prepare(promos, key: storageKey).first { return await convert(saved.code, kept: true) }
+            if let saved = try PromoStore.prepare(promos, key: storageKey).first(where: { !refused.contains($0.code) }) { return await convert(saved.code, kept: true, offered: true) }
         } catch {
             return .blocked("Ce téléphone ne peut pas enregistrer votre invitation. Vos points n’ont pas été utilisés.")
         }
@@ -115,10 +119,10 @@ public final class SecondRider {
         guard case .finished(let outcome) = run else { return stop(run, inviteKey) }
         if outcome.ok || outcome.isUncertain { calls.spent() }
         guard outcome.ok, let code else { return .refused(outcome) }
-        return await convert(code, kept: kept)
+        return await convert(code, kept: kept, offered: true)
     }
 
-    private func convert(_ code: String, kept: Bool) async -> Prepared {
+    private func convert(_ code: String, kept: Bool, offered: Bool = false) async -> Prepared {
         let run = await calls.run(ticketKey, ["code": code]) {
             await attempt {
                 if kept, let saved = try? PromoStore.read(promos, key: storageKey), !saved.contains(where: { $0.code == code }) {
@@ -126,7 +130,11 @@ public final class SecondRider {
                 }
                 let answer = try await calls.convert(code)
                 if answer.outcome.ok, answer.converted { forget(code) }
-                if answer.outcome.code == "local.invitation.code" { _ = try? PromoStore.postpone(promos, key: storageKey, code: code) }
+                if let refusal = refusedInvitation(answer.outcome) {
+                    refused.insert(code)
+                    if refusal == .other { noPurchase = true }
+                    _ = try? PromoStore.postpone(promos, key: storageKey, code: code)
+                }
                 return answer.outcome
             }
         }
@@ -136,6 +144,7 @@ public final class SecondRider {
             status?.ticket = true
             return .ready
         }
+        if offered, case .finished(let outcome) = run, !outcome.isUncertain { noPurchase = true }
         if run != .superseded, !kept { return .blocked("Notez votre code \(code)\u{a0}: ce téléphone ne peut pas le garder.") }
         guard case .finished(let outcome) = run else { return stop(run, ticketKey) }
         return .refused(outcome)

@@ -25,6 +25,10 @@ public func wasDismissed(_ store: TripEndStore, _ tripId: String) -> Bool {
     store.string(forKey: dismissedKey(tripId)) != nil
 }
 
+public func deservesSheet(_ trip: Trip, store: TripEndStore) -> Bool {
+    !countedTrips([trip]).isEmpty && !wasDismissed(store, trip.id)
+}
+
 public func latestFinished(_ trips: [Trip]) -> Trip? {
     var latest: Trip?
     for trip in trips where trip.status == "FINISHED" {
@@ -101,12 +105,7 @@ public final class DockWatch {
         let since: Date
         let askedAt: Date
 
-        func matches(_ trip: Trip) -> Bool { bike == nil || trip.bikeNumber == bike }
-
-        func ended(_ trip: Trip) -> Bool {
-            guard matches(trip), let start = trip.startedAt, let end = trip.endedAt else { return false }
-            return start >= since.addingTimeInterval(-Reconcile.startSlack) && end >= since
-        }
+        func ended(_ trip: Trip) -> Bool { trip.endedAt != nil && riddenSince(trip, bike: bike ?? trip.bikeNumber, sentAt: since) }
     }
 
     private let check: @MainActor () async throws -> TripCheck
@@ -115,7 +114,10 @@ public final class DockWatch {
     private let now: () -> Date
     private let schedule: Scheduler
     private var followed: [Followed] = []
-    private var unlock: Unlock?
+    private var unlocks: [Unlock] = []
+    private var unread: [Unlock] = []
+    private var answeredAt = Date.distantPast
+    private var listeningSince = Date.distantPast
     private var announced: Set<String> = []
     private var startedAt = Date.distantPast
     private var resting = false
@@ -141,21 +143,23 @@ public final class DockWatch {
     }
 
     public var active: Bool { pending && !resting }
-    private var pending: Bool { !followed.isEmpty || unlock != nil }
+    private var pending: Bool { !followed.isEmpty || !unlocks.isEmpty }
 
     public func follow(_ tripId: String?, bike: Int? = nil, sentAt: Date? = nil) {
-        if let tripId {
-            guard !announced.contains(tripId), !followed.contains(where: { $0.id == tripId }) else {
-                if resting { restart() }
-                if cancelTimer == nil && !inFlight { plan() }
-                return
-            }
-            if !active { restart() }
-            followed.append(Followed(id: tripId))
-        } else {
-            restart()
-            let since = unlock.flatMap { $0.bike == bike ? $0.since : nil } ?? sentAt ?? now()
-            unlock = Unlock(bike: bike, since: since, askedAt: now())
+        let fresh = tripId.flatMap { id in announced.contains(id) || followed.contains { $0.id == id } ? nil : id }
+        let unlocked = tripId == nil || bike != nil
+        guard fresh != nil || unlocked else {
+            if resting { restart() }
+            if cancelTimer == nil && !inFlight { plan() }
+            return
+        }
+        if !pending { answeredAt = now() }
+        if unlocked || !active { restart() }
+        if let fresh { followed.append(Followed(id: fresh)) }
+        if unlocked {
+            let since = unlocks.first { $0.bike == bike }?.since ?? sentAt ?? now()
+            unlocks.removeAll { $0.bike == bike }
+            unlocks.append(Unlock(bike: bike, since: since, askedAt: now()))
         }
         generation += 1
         delay = Self.interval
@@ -171,9 +175,16 @@ public final class DockWatch {
         if wait > 0 { plan(wait) } else { await tick() }
     }
 
+    public func accountRead() {
+        guard resting, pending else { return }
+        restart()
+        plan(0)
+    }
+
     public func stop() {
         followed = []
-        unlock = nil
+        unlocks = []
+        unread = []
         resting = false
         generation += 1
         delay = Self.interval
@@ -216,24 +227,30 @@ public final class DockWatch {
             return plan()
         }
         delay = Self.interval
-        let ended = settle(ongoing, latest: answer.latest)
+        let finished = (answer.recent + [answer.latest].compactMap { $0 }).filter { $0.status == "FINISHED" && $0.endedAt != nil }
+        let ended = settle(ongoing, finished: finished, historyRead: answer.historyRead)
         if pending { plan() } else { stop() }
-        for id in ended { docked(id, answer.latest) }
+        for id in ended { docked(id, finished.first { $0.id == id } ?? answer.latest) }
     }
 
-    private func settle(_ ongoing: [Trip], latest: Trip?) -> [String] {
+    private func settle(_ ongoing: [Trip], finished: [Trip], historyRead: Bool) -> [String] {
         var riding = ongoing.filter { !announced.contains($0.id) }.map { Followed(id: $0.id) }
         var ended: [String] = []
         for trip in followed where !riding.contains(where: { $0.id == trip.id }) {
             let since = trip.missingSince ?? now()
-            if latest?.id == trip.id || now().timeIntervalSince(since) >= Reconcile.historyLag { ended.append(trip.id) } else { riding.append(Followed(id: trip.id, missingSince: since)) }
+            if finished.contains(where: { $0.id == trip.id }) || now().timeIntervalSince(since) >= Reconcile.historyLag { ended.append(trip.id) } else { riding.append(Followed(id: trip.id, missingSince: since)) }
         }
         followed = riding
-        if let asked = unlock {
-            let over = latest.map { asked.ended($0) } ?? false
-            if over, let latest, !ended.contains(latest.id), !announced.contains(latest.id) { ended.append(latest.id) }
-            if over || ongoing.contains(where: asked.matches) || now().timeIntervalSince(asked.askedAt) >= Self.unlockGrace { unlock = nil }
+        if now().timeIntervalSince(answeredAt) > Self.unlockGrace { listeningSince = now() }
+        answeredAt = now()
+        let over = finished.filter { trip in !announced.contains(trip.id) && !ongoing.contains { $0.id == trip.id } }
+        for trip in over where !ended.contains(trip.id) && (unread + unlocks).contains(where: { $0.ended(trip) }) { ended.append(trip.id) }
+        unlocks.removeAll { sent in over.contains(where: sent.ended) }
+        let expired = { [self] (sent: Unlock) in
+            now().timeIntervalSince(sent.askedAt) >= Self.unlockGrace && now().timeIntervalSince(listeningSince) >= Reconcile.historyLag
         }
+        unread = historyRead ? [] : unread + unlocks.filter(expired)
+        unlocks.removeAll(where: expired)
         announced.formUnion(ended)
         return ended
     }

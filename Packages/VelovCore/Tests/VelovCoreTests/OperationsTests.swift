@@ -403,6 +403,15 @@ final class OperationsTests: XCTestCase {
         XCTAssertNil(foreign.shown(after: before, docked: []).ongoing)
     }
 
+    func testABookingThatRanOutNoLongerMakesItsBikeTheAccountsOwn() {
+        let now = date("2026-10-29T12:00:00")
+        let booking = { Booking(id: "bk", stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: 7, endsAt: $0, lat: nil, lon: nil) }
+        XCTAssertTrue(booking(now.addingTimeInterval(1)).runs(at: now))
+        XCTAssertFalse(booking(now).runs(at: now))
+        XCTAssertFalse(booking(now.addingTimeInterval(-60)).runs(at: now))
+        XCTAssertTrue(booking(nil).runs(at: now), "a booking without an end stays the account’s own")
+    }
+
     func testAnUnlockIsProvedByARideCancelledAfterwardsNeverByAnErrorWithoutAnEnd() {
         let sent = Date(timeIntervalSince1970: 1_800_000_000)
         func ride(_ status: String, ended: Bool, bike: Int = 7) -> Trip {

@@ -21,8 +21,9 @@ struct BikesSheet: View {
     @State private var bikes: Resource<[Bike]> = .loading
     @State private var refreshing = false
     @State private var path: [BikeRoute] = []
+    @State private var readAt = Date()
 
-    private var own: Set<Int> { Set(model.bookings.compactMap(\.bikeNumber)) }
+    private var own: Set<Int> { Set(model.bookings.filter { $0.runs(at: readAt) }.compactMap(\.bikeNumber)) }
     private var assessed: [AssessedBike]? { bikes.value.map { assessForAccount($0, own: own) } }
     private var subtitle: String? {
         switch bikes {
@@ -90,8 +91,10 @@ struct BikesSheet: View {
     private func load() async {
         refreshing = true
         defer { refreshing = false }
-        do { bikes = .ready(try await model.service.stationBikes(station.number)) }
-        catch {
+        do {
+            bikes = .ready(try await model.service.stationBikes(station.number))
+            readAt = Date()
+        } catch {
             if bikes.value == nil { bikes = .failed(LoadFailure(error, Messages.stationBikesUnavailable)) } else { model.showToast(Messages.refreshFailed) }
         }
     }
@@ -274,8 +277,10 @@ struct BikeDetail: View {
     @State private var unlockedHere = false
     @State private var wantsOther = false
     @State private var wantsPoints = false
+    @State private var openedAt = Date()
 
-    private var own: Set<Int> { Set(model.bookings.compactMap(\.bikeNumber)) }
+    private var bookings: [Booking] { model.bookings.filter { $0.runs(at: openedAt) } }
+    private var own: Set<Int> { Set(bookings.compactMap(\.bikeNumber)) }
     private var item: AssessedBike? { preloaded ?? loaded.value }
 
     var body: some View {
@@ -417,7 +422,7 @@ struct BikeDetail: View {
     }
 
     private func actions(_ bike: Bike, station: Station, mine: Bool) -> some View {
-        let booking = model.bookings.first { $0.bikeNumber == bike.number }
+        let booking = bookings.first { $0.bikeNumber == bike.number }
         let place = Place(stationNumber: station.number, stationName: station.name, standNumber: bike.standNumber ?? 0, bikeNumber: bike.number, lat: station.lat, lon: station.lon)
         return TimelineView(.periodic(from: .now, by: 1)) { context in
             let left = booking?.endsAt.map { max(0, Int($0.timeIntervalSince(context.date).rounded())) }

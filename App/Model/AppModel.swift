@@ -143,7 +143,7 @@ final class AppModel {
             guard let result = await session.load({ try await service.tripCheck(history: false) }) else { throw CancellationError() }
             switch result {
             case .success(let answer):
-                if outdated(answer.ongoing) { Task { await loadDashboard() } } else { rides.observed(answer.ongoing, latest: answer.latest) }
+                if outdated(answer.ongoing) { Task { await loadDashboard() } } else { rides.observed(answer.ongoing, past: answer.recent) }
                 return answer
             case .failure(let error as VelovError) where error.code == .expired:
                 expire()
@@ -311,7 +311,7 @@ final class AppModel {
             if let previous = dashboard?.profile.email, previous != data.profile.email { statsChanged() }
             operations.use(account: data.profile.email)
             mapHeld = overviewShowsMap && sheetOpen
-            phase = .ready(data)
+            phase = .ready(data.shown(after: dashboard, docked: docked))
             watchTrips(data)
         case .failure(let error as VelovError) where error.code == .expired:
             expire()
@@ -424,8 +424,9 @@ final class AppModel {
         }
         guard snapshot == nil else { return }
         let ongoing = data.ongoing?.filter { !docked.contains($0.id) }
-        if foreground { rides.observed(ongoing, latest: data.trips.flatMap(latestFinished)) }
+        if foreground { rides.observed(ongoing, past: data.trips ?? []) }
         for tripId in (ongoing ?? []).map(\.id) + rides.missing { dockWatch.follow(tripId) }
+        dockWatch.accountRead()
         let late = lateEnds.shown(in: data.trips)
         if !late.isEmpty { statsChanged() }
         late.forEach(showEnded)
@@ -459,7 +460,7 @@ final class AppModel {
     private func showEnded(_ trip: Trip) {
         if snapshot == nil {
             rides.finished(trip)
-            guard !wasDismissed(UserDefaults.standard, trip.id) else { return }
+            guard deservesSheet(trip, store: UserDefaults.standard) else { return }
         }
         if case .ended(let shown)? = sheet, shown.id == trip.id { return }
         if sheetOpen { endedQueue.add(trip) } else { sheet = .ended(trip) }
@@ -574,6 +575,16 @@ final class AppModel {
 
     func setAutoSpend(_ value: Bool) {
         patch { $0.rewards.autoSpend = value }
+    }
+
+    func setRenewal(_ value: Bool?, allowed: Bool) {
+        patch { data in
+            guard var subscription = data.subscription.subscription else { return }
+            subscription.autoRenewal = value
+            subscription.autoRenewalAllowed = allowed
+            data.subscription = .current(subscription)
+        }
+        Task { await loadDashboard() }
     }
 
     func signIn(email: String, code: String) async throws {

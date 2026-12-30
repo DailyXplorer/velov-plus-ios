@@ -488,6 +488,8 @@ final class NavigationUITests: XCTestCase {
         tap(app, "Obtenir une invitation", scroll: true)
         XCTAssertTrue(visible(app, price(50)), "the pending request keeps its own price")
         tap(app, "Vérifier mes points")
+        XCTAssertTrue(app.buttons["Je n’ai pas été débité, réessayer"].waitForExistence(timeout: 10), "the history shows no debit")
+        sleep(1)
         tap(app, "Je n’ai pas été débité, réessayer")
         XCTAssertTrue(visible(app, price(80)), "the new price is shown")
         XCTAssertTrue(app.buttons["Confirmer"].waitForExistence(timeout: 5), "nothing is paid without a new confirmation")

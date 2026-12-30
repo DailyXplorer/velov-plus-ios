@@ -142,33 +142,38 @@ struct AutoRenewalSetting: View {
     let subscription: Subscription
     @Environment(AppModel.self) private var model
     @State private var asking = false
-    @State private var saved: AutoRenewalResult?
+    @State private var next = false
     @State private var answer: AutoRenewalResult?
 
-    private var actual: Bool? { renewalShown(subscription, after: saved).value }
-    private var canChange: Bool { renewalShown(subscription, after: saved).canChange }
-    private var next: Bool { !(actual ?? false) }
+    private var held: Operations.Entry? { subscription.id.flatMap { model.operations.get(OperationKey.autoRenewal($0)) } }
 
     var body: some View {
+        let actual = subscription.autoRenewal
         SettingRow(label: "Renouvellement automatique", value: actual == nil ? "Indisponible pour le moment" : actual! ? "Activé" : "Désactivé", surface: false) {
-            if canChange, subscription.id != nil, let actual {
-                ConfirmToggle(label: "Renouvellement automatique", on: actual) { asking = true }
+            if subscription.autoRenewalAllowed, subscription.id != nil, let actual {
+                ConfirmToggle(label: "Renouvellement automatique", on: actual, ask: ask)
             }
         }
         .padding(.top, Space.card)
-        .onChange(of: subscription) { saved = nil }
+        .onChange(of: actual) { if held == nil { asking = false } }
         .sheet(isPresented: $asking) { dialog }
         .task {
             guard model.snapshot == .renewalDialog else { return }
             try? await Task.sleep(for: .seconds(1.5))
-            asking = true
+            ask()
         }
+    }
+
+    private func ask() {
+        next = held.flatMap { Intent.wanted($0.meta) } ?? !(subscription.autoRenewal ?? false)
+        answer = nil
+        asking = true
     }
 
     @ViewBuilder
     private var dialog: some View {
         if let id = subscription.id {
-            let next = model.operations.get(OperationKey.autoRenewal(id)).flatMap { Intent.wanted($0.meta) } ?? self.next
+            let next = self.next
             WriteDialog(title: next ? "Activer le renouvellement automatique\u{a0}?" : "Désactiver le renouvellement automatique\u{a0}?", key: OperationKey.autoRenewal(id), intent: Intent.wanted(next), run: {
                 let value: AutoRenewalResult
                 do {
@@ -181,9 +186,9 @@ struct AutoRenewalSetting: View {
                 return value.outcome
             }, check: { intent in
                 renewalCheck(try await model.service.dashboard(), subscriptionId: id, wanted: Intent.wanted(intent) ?? next)
-            }, done: { _ in
-                saved = answer
-                Task { await model.loadDashboard() }
+            }, done: { intent in
+                let shown = renewalShown(subscription, after: answer, wanted: Intent.wanted(intent) ?? next)
+                model.setRenewal(shown.value, allowed: shown.canChange)
             }) {
                 if next { Text("Votre abonnement sera renouvelé et facturé à son échéance.").fixedSize(horizontal: false, vertical: true) }
             }
@@ -309,6 +314,7 @@ struct ContactPage: View {
     @State private var tripId: String
     @State private var error: String?
     @State private var draft: ContactBody?
+    @State private var submitted: ContactBody?
     @State private var asking = false
     @State private var sent = false
 
@@ -384,13 +390,16 @@ struct ContactPage: View {
         }
         error = nil
         draft = body
+        if operationKey.flatMap({ model.operations.get($0) }) == nil { submitted = body }
         asking = true
     }
 
     private func writeAgain() {
         if let operationKey { model.operations.clear(operationKey) }
-        message = ""
-        tripId = "none"
+        if contact == submitted {
+            message = ""
+            tripId = "none"
+        }
         draft = nil
         asking = false
     }

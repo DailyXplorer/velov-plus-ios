@@ -17,6 +17,17 @@ public struct InvitationResult: Equatable, Sendable {
     public init(outcome: Outcome, converted: Bool) { self.outcome = outcome; self.converted = converted }
 }
 
+public enum InvitationRefusal: Equatable, Sendable { case code, other }
+
+public func refusedInvitation(_ outcome: Outcome) -> InvitationRefusal? {
+    guard !outcome.ok, !outcome.isUncertain, let code = outcome.code else { return nil }
+    switch code {
+    case "local.invitation.code": return .code
+    case "local.invitation.refused", "local.invitation.price": return .other
+    default: return outcome.httpStatus >= 400 && ![401, 403, 429].contains(outcome.httpStatus) && !code.hasPrefix("local.") ? .other : nil
+    }
+}
+
 public enum Pass: Equatable, Sendable {
     case ready(ticket: Bool)
     case code(String)
@@ -24,12 +35,12 @@ public enum Pass: Equatable, Sendable {
     case short(Int)
     case held, closed
 
-    public init?(_ status: InvitationStatus, codes: [SavedPromo]?, unconfirmed: Bool) {
+    public init?(_ status: InvitationStatus, codes: [SavedPromo]?, unconfirmed: Bool, refused: Set<String> = []) {
         guard status.riding else { return nil }
         if status.ready {
             self = .ready(ticket: status.ticket)
         } else if let codes {
-            if let first = codes.first {
+            if let first = codes.first(where: { !refused.contains($0.code) }) {
                 self = .code(first.code)
             } else if unconfirmed {
                 self = .held

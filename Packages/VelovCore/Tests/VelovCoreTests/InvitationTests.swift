@@ -68,7 +68,8 @@ final class InvitationTests: XCTestCase {
         let refused = try await Writes.quoteInvitation(auth, code: "A", http: MockServer { _, _ in .json(["code": "promocodes.exception.invalid"], status: 400) }.transport)
         XCTAssertEqual(refused?.code, "local.invitation.code")
         XCTAssertEqual(refused?.allowsSameBike, true, "another bike would not help")
-        for reply in [Reply.status(500), .json([:]), .json(["offerId": 579060]), .status(404), .failure(.timedOut)] {
+        for reply in [Reply.status(500), .json([:]), .json(["offerId": 579060]), .status(404), .failure(.timedOut), .json(["code": "account.unauthorized"], status: 401),
+                      .json(["code": "role.not.allowed"], status: 403), .json(["code": "timeout"], status: 408), .json(["code": "too.many"], status: 429)] {
             do {
                 _ = try await Writes.quoteInvitation(auth, code: "A", http: MockServer { _, _ in reply }.transport)
                 XCTFail("\(reply)")

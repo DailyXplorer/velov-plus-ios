@@ -86,6 +86,9 @@ final class AccountWritesTests: XCTestCase {
         XCTAssertEqual(normalizePhone("+33 (0)6 12 34 56 78", country: "FR"), "+33612345678")
         XCTAssertEqual(normalizePhone("0033 (0) 6 12 34 56 78", country: "FR"), "+33612345678")
         XCTAssertEqual(normalizePhone("(0)6 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("+33 06 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("0033 06 12 34 56 78", country: "FR"), "+33612345678")
+        XCTAssertEqual(normalizePhone("+39 06 1234 5678", country: "IT"), "+390612345678", "a zero that belongs to the number stays")
     }
 
     func testAnAccountWriteAnswered2xxWithAPageInsteadOfDataStaysUncertainAndIsSentOnce() async throws {
@@ -127,6 +130,23 @@ final class AccountWritesTests: XCTestCase {
                 let outcome = try await send(server.transport)
                 XCTAssertEqual([outcome.ok, outcome.isUncertain], [false, true], "\(name) \(reply)")
                 XCTAssertEqual(server.calls.count, 1, name)
+            }
+        }
+    }
+
+    func testAnAnswerThatConfirmsNothingIsNotCalledASilence() async throws {
+        let auth = auth
+        let writes: [(String, String, (HTTPTransport) async throws -> Outcome)] = [
+            ("Vélo’v n’a pas confirmé la modification. Elle a peut-être été prise en compte.", "Vélo’v ne répond pas. La modification a peut-être été prise en compte.",
+             { try await Writes.setAutoRenewal(auth, subscriptionId: "sub-1", autoRenewal: true, http: $0) }),
+            ("Vélo’v n’a pas confirmé l’envoi. Votre message a peut-être déjà été envoyé.", "Vélo’v ne répond pas. Votre message a peut-être déjà été envoyé.",
+             { try await Writes.contactMail(auth, ContactBody(complaintType: "TRIP", message: "Bonjour"), http: $0) })
+        ]
+        for (answered, silent, send) in writes {
+            for (reply, message) in [(Reply.status(200, body: "<html>"), answered), (.failure(.timedOut), silent), (.status(503), silent)] {
+                let outcome = try await send(MockServer { _, _ in reply }.transport)
+                XCTAssertTrue(outcome.isUncertain)
+                XCTAssertEqual(outcome.message, message, "\(reply)")
             }
         }
     }

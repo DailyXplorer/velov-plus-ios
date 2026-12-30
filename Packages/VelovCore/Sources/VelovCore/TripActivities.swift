@@ -62,7 +62,7 @@ public final class TripActivities {
         show(ride, in: running, startKnown: true)
     }
 
-    public func observed(_ ongoing: [Trip]?, latest: Trip? = nil) {
+    public func observed(_ ongoing: [Trip]?, past: [Trip] = []) {
         guard let ongoing else { return }
         var others = host.rides
         func take(_ matches: (Ride) -> Bool) -> RunningRide? {
@@ -72,7 +72,7 @@ public final class TripActivities {
         for (trip, known) in trips.map({ trip in (trip, take { $0.tripId == trip.id }) }) {
             show(Ride(trip, now: now()), in: known ?? take { waits($0, for: trip.bikeNumber) }, startKnown: trip.startedAt != nil)
         }
-        settle(others, latest)
+        settle(others, past)
     }
 
     public func finished(_ trip: Trip) {
@@ -107,9 +107,9 @@ public final class TripActivities {
         if next != running.ride { host.update(running.id, next, staleDate: next.startedAt.addingTimeInterval(Self.staleAfter)) }
     }
 
-    private func settle(_ others: [RunningRide], _ latest: Trip?) {
+    private func settle(_ others: [RunningRide], _ past: [Trip]) {
         for running in others {
-            if let end = end(of: running, in: latest) {
+            if let end = end(of: running, in: past) {
                 close(running, endedAt: end)
             } else if let tripId = running.ride.tripId {
                 missingSince[tripId] = missingSince[tripId] ?? now()
@@ -119,12 +119,9 @@ public final class TripActivities {
         }
     }
 
-    private func end(of running: RunningRide, in latest: Trip?) -> Date? {
-        guard let latest, let end = latest.endedAt else { return nil }
-        if let tripId = running.ride.tripId { return tripId == latest.id ? end : nil }
-        guard let start = latest.startedAt, start >= running.ride.startedAt.addingTimeInterval(-Reconcile.startSlack), end >= running.ride.startedAt,
-              running.ride.bikeNumber == nil || running.ride.bikeNumber == latest.bikeNumber else { return nil }
-        return end
+    private func end(of running: RunningRide, in past: [Trip]) -> Date? {
+        if let tripId = running.ride.tripId { return past.first { $0.id == tripId }?.endedAt }
+        return past.first { $0.status == "FINISHED" && $0.endedAt != nil && riddenSince($0, bike: running.ride.bikeNumber ?? $0.bikeNumber, sentAt: running.ride.startedAt) }?.endedAt
     }
 
     private func close(_ running: RunningRide, endedAt: Date?) {

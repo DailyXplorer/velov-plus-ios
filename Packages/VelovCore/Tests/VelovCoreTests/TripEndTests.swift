@@ -50,6 +50,15 @@ final class TripEndTests: XCTestCase {
         XCTAssertNil(tripToGreet([finished("old", endedMinutesAgo: 181)], store: Store(), now: now))
     }
 
+    func testACancelledOrAlreadyClosedRideDeservesNoSheet() {
+        let store = Store()
+        dismissTrip(store, "closed")
+        XCTAssertTrue(deservesSheet(finished("done", endedMinutesAgo: 1), store: store))
+        XCTAssertTrue(deservesSheet(finished("error", endedMinutesAgo: 1, status: "ERROR"), store: store))
+        XCTAssertFalse(deservesSheet(finished("cancelled", endedMinutesAgo: 1, status: "REVERSED"), store: store))
+        XCTAssertFalse(deservesSheet(finished("closed", endedMinutesAgo: 1), store: store))
+    }
+
     func testTheLaunchGreetingWaitsUntilTheTripsAndTheOngoingTripAreKnown() {
         let latest = finished("late", endedMinutesAgo: 30)
         XCTAssertEqual(greeting(trips: nil, ongoing: [], store: Store(), now: now), .undecided, "the history could not be read")
@@ -387,7 +396,8 @@ final class TripEndTests: XCTestCase {
         let watch = watch(harness)
         watch.follow("t-1")
         watch.follow(nil)
-        harness.answers = [both("t-1"), both("t-1", "t-2"), .success(TripCheck(ongoing: [], latest: finished("t-2", endedMinutesAgo: 0)))]
+        let second = ride("t-2", from: 0.1, to: 0.9, bike: 20449)
+        harness.answers = [both("t-1"), both("t-1", "t-2"), .success(TripCheck(ongoing: [], latest: second))]
         for _ in 0..<3 { await fire(harness) }
         XCTAssertEqual(harness.docked.map(\.0), ["t-2"])
         XCTAssertTrue(watch.active, "the first trip has not appeared in the history yet")
@@ -395,6 +405,137 @@ final class TripEndTests: XCTestCase {
         await fire(harness)
         XCTAssertEqual(harness.docked.map(\.0), ["t-2", "t-1"])
         XCTAssertFalse(watch.active)
+    }
+
+    func ride(_ id: String, from start: Double, to end: Double, bike: Int, status: String = "FINISHED") -> Trip {
+        Trip(id: id, status: status, startedAt: now.addingTimeInterval(start * 60), endedAt: now.addingTimeInterval(end * 60), bikeNumber: bike, isRated: false)
+    }
+
+    func riding(_ id: String, bike: Int? = nil) -> Result<TripCheck, Error> {
+        .success(TripCheck(ongoing: [Trip(id: id, status: "STARTED", bikeNumber: bike)], latest: nil, historyRead: false))
+    }
+
+    func history(_ trips: Trip...) -> Result<TripCheck, Error> {
+        .success(TripCheck(ongoing: [], latest: latestFinished(trips), recent: trips))
+    }
+
+    func sleep(_ harness: Harness, _ watch: DockWatch, minutes: Double, then answer: Result<TripCheck, Error>) async {
+        harness.visible = false
+        await watch.visibilityChanged()
+        harness.clock += minutes * 60
+        harness.visible = true
+        harness.answers = [answer]
+        await watch.visibilityChanged()
+    }
+
+    func testASecondRideThatEndedWhileTheAppSleptAndTheFirstWentOnStillGetsItsSheetOnce() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("first")
+        watch.follow(nil, bike: 20449)
+        await sleep(harness, watch, minutes: 12, then: riding("first"))
+        harness.answers = [riding("first")]
+        await fire(harness)
+        XCTAssertTrue(harness.docked.isEmpty, "the history is not read while a ride goes on")
+        harness.answers = [history(ride("first", from: -10, to: 12.5, bike: 111), ride("second", from: 0.5, to: 10, bike: 20449),
+                                   ride("cancelled", from: 0.3, to: 1, bike: 20449, status: "ERROR"), ride("older", from: -30, to: -20, bike: 20449))]
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0).sorted(), ["first", "second"])
+        XCTAssertFalse(watch.active)
+    }
+
+    func testARideTheHistoryStillHidesWhenTheAppWakesUpGetsItsSheetAsSoonAsItShows() async {
+        for late in [1, 3, 5] {
+            let harness = Harness(clock: now)
+            let watch = watch(harness)
+            watch.follow(nil, bike: 20449)
+            await sleep(harness, watch, minutes: 15, then: history())
+            for round in 1...8 where watch.active {
+                harness.answers = [round >= late ? history(ride("slept", from: 0.5, to: 14, bike: 20449)) : history()]
+                await fire(harness)
+            }
+            XCTAssertEqual(harness.docked.map { [$0.0, $0.1?.id] }, [["slept", "slept"]], "\(late * 20) s after the wake-up")
+            XCTAssertFalse(watch.active)
+        }
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow(nil, bike: 20449)
+        await sleep(harness, watch, minutes: 15, then: history())
+        harness.answers = Array(repeating: history(), count: 8)
+        while watch.active { await fire(harness) }
+        XCTAssertEqual(harness.checks, 7, "the history has two minutes, then the watch stops")
+        XCTAssertTrue(harness.docked.isEmpty)
+    }
+
+    func testTwoBikesUnlockedBeforeTheFirstRideIsListedEachGetTheirSheet() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow(nil, bike: 111)
+        harness.clock += 15
+        watch.follow(nil, bike: 20449)
+        await sleep(harness, watch, minutes: 14, then: history(ride("second", from: 0.6, to: 13, bike: 20449), ride("first", from: 0.2, to: 12, bike: 111)))
+        XCTAssertEqual(harness.docked.map { [$0.0, $0.1?.id] }.sorted { $0[0]! < $1[0]! }, [["first", "first"], ["second", "second"]])
+        XCTAssertFalse(watch.active)
+    }
+
+    func testAnUnlockNoHistoryAnsweredYetIsRememberedBesideANewerOne() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("long")
+        watch.follow(nil, bike: 111)
+        harness.answers = Array(repeating: riding("long"), count: 9)
+        for _ in 0..<9 { await fire(harness) }
+        watch.follow(nil, bike: 20449)
+        let hidden = ride("hidden", from: 0.2, to: 2, bike: 111)
+        harness.answers = [.success(TripCheck(ongoing: [Trip(id: "long", status: "STARTED")], latest: hidden))]
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["hidden"])
+        XCTAssertTrue(watch.active)
+    }
+
+    func testTwoRidesThatEndedWhileTheAppSleptEachGetTheirSheetFromTheFirstAnswerWithTheirOwnTrip() async {
+        for listed in [false, true] {
+            let harness = Harness(clock: now)
+            let watch = watch(harness)
+            watch.follow("first")
+            if listed { watch.follow("second") } else { watch.follow(nil, bike: 20449) }
+            await sleep(harness, watch, minutes: 12, then: history(ride("first", from: -10, to: 10, bike: 111), ride("second", from: 0.5, to: 8, bike: 20449)))
+            XCTAssertEqual(harness.docked.map { [$0.0, $0.1?.id] }, [["first", "first"], ["second", "second"]])
+            XCTAssertFalse(watch.active)
+        }
+    }
+
+    func testTheSameBikeTakenAgainIsWatchedEvenWhileItsPreviousRideIsStillListed() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("previous")
+        watch.follow("previous", bike: 20449, sentAt: now)
+        harness.answers = [riding("previous", bike: 20449), history(ride("previous", from: -20, to: -0.2, bike: 20449))]
+        await fire(harness)
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["previous"])
+        XCTAssertTrue(watch.active, "the new ride may take two minutes to be listed")
+        harness.answers = [history(ride("next", from: 0.1, to: 0.8, bike: 20449), ride("previous", from: -20, to: -0.2, bike: 20449))]
+        await fire(harness)
+        XCTAssertEqual(harness.docked.map(\.0), ["previous", "next"])
+        XCTAssertFalse(watch.active)
+    }
+
+    func testAWatchThatRestedSeesTheEndOfItsRideWhenTheAccountIsReadAgain() async {
+        let harness = Harness(clock: now)
+        let watch = watch(harness)
+        watch.follow("ride")
+        harness.answers = Array(repeating: riding("ride"), count: 600)
+        while watch.active { await fire(harness) }
+        let sent = harness.checks
+        watch.accountRead()
+        harness.answers = [history(ride("ride", from: -10, to: 181, bike: 20449))]
+        await fire(harness)
+        XCTAssertEqual(harness.checks, sent + 1)
+        XCTAssertEqual(harness.docked.map(\.0), ["ride"])
+        let timers = harness.timers.count
+        watch.accountRead()
+        XCTAssertEqual(harness.timers.count, timers, "nothing left to follow, nothing planned")
     }
 
     func testOneCheckAtATimeAndAStopIgnoresTheAnswerInFlight() async {

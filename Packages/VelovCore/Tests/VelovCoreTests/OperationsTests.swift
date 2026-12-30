@@ -388,6 +388,43 @@ final class OperationsTests: XCTestCase {
                          trips: [Trip(id: "t-1", isRated: rated)], ongoing: [], bookings: 0, updatedAt: date("2026-10-29T12:00:00"), warnings: [])
     }
 
+    func testATapMeantForTheCheckNeverConfirmsTheActionThatTakesItsPlace() {
+        let now = date("2026-10-29T12:00:00")
+        var pause = SettledPause()
+        XCTAssertFalse(pause.holds(at: now), "the first confirmation never waits")
+        pause.changed(from: String?.none, at: now)
+        XCTAssertFalse(pause.holds(at: now), "a check that appears holds nothing back")
+        pause.changed(from: "check", at: now)
+        XCTAssertTrue(pause.holds(at: now.addingTimeInterval(0.7)))
+        XCTAssertFalse(pause.holds(at: now.addingTimeInterval(0.81)))
+        pause.changed(from: false, at: now.addingTimeInterval(5))
+        XCTAssertTrue(pause.holds(at: now.addingTimeInterval(5.1)), "one check replaced by another button counts too")
+    }
+
+    func testTheRideOnScreenStaysWhenARefreshCannotReadItAndLeavesOnceDocked() {
+        let going = Trip(id: "going", status: "STARTED"), other = Trip(id: "other", status: "STARTED")
+        var before = dashboard(), unread = dashboard(), foreign = dashboard()
+        before.ongoing = [going, other]
+        unread.ongoing = nil
+        XCTAssertEqual(unread.shown(after: before, docked: []).ongoing, [going, other])
+        XCTAssertEqual(unread.shown(after: before, docked: ["going"]).ongoing, [other])
+        XCTAssertNil(unread.shown(after: nil, docked: []).ongoing, "nothing was known yet")
+        XCTAssertEqual(before.shown(after: nil, docked: ["other"]).ongoing, [going], "an older answer never brings back a ride that ended")
+        XCTAssertEqual(dashboard().shown(after: before, docked: []).ongoing, [], "a list that was read wins")
+        foreign.profile.email = "someone@example.com"
+        foreign.ongoing = nil
+        XCTAssertNil(foreign.shown(after: before, docked: []).ongoing)
+    }
+
+    func testABookingThatRanOutNoLongerMakesItsBikeTheAccountsOwn() {
+        let now = date("2026-10-29T12:00:00")
+        let booking = { Booking(id: "bk", stationNumber: 2002, stationName: "Bellecour", standNumber: 4, bikeNumber: 7, endsAt: $0, lat: nil, lon: nil) }
+        XCTAssertTrue(booking(now.addingTimeInterval(1)).runs(at: now))
+        XCTAssertFalse(booking(now).runs(at: now))
+        XCTAssertFalse(booking(now.addingTimeInterval(-60)).runs(at: now))
+        XCTAssertTrue(booking(nil).runs(at: now), "a booking without an end stays the account’s own")
+    }
+
     func testAnUnlockIsProvedByARideCancelledAfterwardsNeverByAnErrorWithoutAnEnd() {
         let sent = Date(timeIntervalSince1970: 1_800_000_000)
         func ride(_ status: String, ended: Bool, bike: Int = 7) -> Trip {

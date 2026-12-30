@@ -9,7 +9,7 @@ extension Writes {
     public static func setAutoRenewal(_ auth: WriteAuth, subscriptionId: String, autoRenewal: Bool, http: HTTPTransport) async throws -> Outcome {
         try await accountCall(URL(string: "\(accountURL(auth.accountId))/subscriptions/\(pathSegment(subscriptionId))")!, method: "PATCH",
                               headers: ["Content-Type": Guesses.subscriptionMediaType], body: orderedJSON([(Guesses.autoRenewalField, autoRenewal)]), auth: auth,
-                              failed: "Vélo’v n’a pas enregistré le renouvellement automatique.", http: http) { $0[Guesses.autoRenewalField]?.bool ?? autoRenewal == autoRenewal }.outcome
+                              failed: "Vélo’v n’a pas enregistré le renouvellement automatique.", unconfirmed: Messages.changeUnconfirmed, http: http) { $0[Guesses.autoRenewalField]?.bool ?? autoRenewal == autoRenewal }.outcome
     }
 
     public static func via(_ auth: WriteAuth, subscriptionId: String, station: ViaStation, http: HTTPTransport) async throws -> Outcome {
@@ -35,7 +35,7 @@ extension Writes {
         let form = multipart([(Guesses.mailFields.complaintType, body.complaintType), (Guesses.mailFields.message, contactMessage(body))], boundary: boundary)
         return try await accountCall(URL(string: "\(accountURL(auth.accountId))/mail")!, method: "POST",
                                      headers: ["Accept": Guesses.mailAccept, "Content-Type": "multipart/form-data; boundary=\(boundary)"], body: form, auth: auth,
-                                     failed: "Vélo’v n’a pas confirmé l’envoi du message.", unsure: Messages.contactNoAnswer, http: http).outcome
+                                     failed: "Vélo’v n’a pas confirmé l’envoi du message.", unsure: Messages.contactNoAnswer, unconfirmed: Messages.contactUnconfirmed, http: http).outcome
     }
 
     public static func promoCode(_ auth: WriteAuth, http: HTTPTransport) async throws -> PromoResult {

@@ -109,7 +109,8 @@ public func formatName(_ name: String) -> String {
 }
 
 public func formatDistance(_ metres: Double) -> String {
-    if metres < 1000 { return "\(max(10, Int((metres / 10).rounded()) * 10))\u{a0}m" }
+    let rounded = max(10, Int((metres / 10).rounded()) * 10)
+    if rounded < 1000 { return "\(rounded)\u{a0}m" }
     return "\(formatNumber(metres / 1000, maximumFractionDigits: metres < 10_000 ? 1 : 0))\u{a0}km"
 }
 

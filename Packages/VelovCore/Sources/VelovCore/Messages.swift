@@ -43,9 +43,11 @@ public enum Messages {
     public static let bookingNoAnswer = "Vélo’v ne répond pas. Le vélo est peut-être réservé."
     public static let bookingUnconfirmed = "Vélo’v n’a pas confirmé la réservation. Le vélo est peut-être réservé."
     public static let changeNoAnswer = "Vélo’v ne répond pas. La modification a peut-être été prise en compte."
+    public static let changeUnconfirmed = "Vélo’v n’a pas confirmé la modification. Elle a peut-être été prise en compte."
     public static let viaNoAnswer = "Vélo’v ne répond pas. Les 15 minutes ont peut-être été ajoutées."
     public static let viaUnconfirmed = "Vélo’v n’a pas confirmé les minutes supplémentaires. Les 15 minutes ont peut-être été ajoutées."
     public static let contactNoAnswer = "Vélo’v ne répond pas. Votre message a peut-être déjà été envoyé."
+    public static let contactUnconfirmed = "Vélo’v n’a pas confirmé l’envoi. Votre message a peut-être déjà été envoyé."
     public static let promoNoAnswer = "Vélo’v ne répond pas. Vos points ont peut-être été débités."
     public static let ticketNoAnswer = "Vélo’v ne répond pas. Votre invitation a peut-être été utilisée."
     public static let notSent = "Vélo’v ne répond pas. Rien n’a été envoyé."
@@ -102,9 +104,10 @@ public func bookingOutcome(httpStatus: Int, code: String?, detail: String?) -> O
             failed: Messages.bookingFailed, unsure: Messages.bookingNoAnswer)
 }
 
-public func accountOutcome(httpStatus: Int, readable: Bool, code: String?, detail: String?, failed: String, unsure: String) -> Outcome {
-    failure(Outcome(ok: (200..<300).contains(httpStatus) && readable, httpStatus: httpStatus, code: code, detail: detail), code.flatMap { Messages.accountCodes[$0] },
-            failed: failed, unsure: unsure)
+public func accountOutcome(httpStatus: Int, readable: Bool, code: String?, detail: String?, failed: String, unsure: String, unconfirmed: String? = nil) -> Outcome {
+    let answered = (200..<300).contains(httpStatus)
+    return failure(Outcome(ok: answered && readable, httpStatus: httpStatus, code: code, detail: detail), code.flatMap { Messages.accountCodes[$0] },
+                   failed: failed, unsure: answered ? unconfirmed ?? unsure : unsure)
 }
 
 public func ratingOutcome(_ outcome: Outcome) -> Outcome {

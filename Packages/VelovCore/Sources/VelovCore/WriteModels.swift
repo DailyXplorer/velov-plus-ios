@@ -98,8 +98,8 @@ public struct PromoResult: Equatable, Sendable {
     public init(outcome: Outcome, promoCode: String?) { self.outcome = outcome; self.promoCode = promoCode }
 }
 
-public func renewalShown(_ subscription: Subscription, after result: AutoRenewalResult?) -> (value: Bool?, canChange: Bool) {
-    guard let result, result.outcome.ok else { return (subscription.autoRenewal, subscription.autoRenewalAllowed) }
+public func renewalShown(_ subscription: Subscription, after result: AutoRenewalResult?, wanted: Bool? = nil) -> (value: Bool?, canChange: Bool) {
+    guard let result, result.outcome.ok else { return (wanted ?? subscription.autoRenewal, subscription.autoRenewalAllowed) }
     return (result.autoRenewal, result.autoRenewalAllowed)
 }
 

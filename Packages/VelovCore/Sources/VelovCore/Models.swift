@@ -147,6 +147,12 @@ public struct Dashboard: Equatable, Sendable {
         self.profile = profile; self.rewards = rewards; self.subscription = subscription; self.paymentValid = paymentValid; self.receipts = receipts
         self.trips = trips; self.ongoing = ongoing; self.bookings = bookings; self.updatedAt = updatedAt; self.warnings = warnings
     }
+
+    public func shown(after previous: Dashboard?, docked: Set<String>) -> Dashboard {
+        var shown = self
+        shown.ongoing = (ongoing ?? (previous?.profile.email == profile.email ? previous?.ongoing : nil))?.filter { !docked.contains($0.id) }
+        return shown
+    }
 }
 
 public struct Station: Equatable, Sendable, Identifiable, Hashable {
@@ -221,6 +227,8 @@ public struct Booking: Equatable, Sendable, Identifiable {
         self.id = id; self.stationNumber = stationNumber; self.stationName = stationName; self.standNumber = standNumber
         self.bikeNumber = bikeNumber; self.endsAt = endsAt; self.lat = lat; self.lon = lon
     }
+
+    public func runs(at now: Date) -> Bool { endsAt.map { $0 > now } ?? true }
 }
 
 public struct Outcome: Codable, Equatable, Sendable {
@@ -281,6 +289,7 @@ public func canRate(_ trip: Trip, now: Date = Date()) -> Bool {
 
 public func normalizePhone(_ raw: String, country: String?) -> String {
     let compact = raw.replacing(/^(\s*(?:\+|00)[\d\s.-]*)\(0\)/, with: { $0.output.1 }).filter { !" \t\n.()-".contains($0) && !$0.isWhitespace }
+    if let french = compact.wholeMatch(of: /(?:\+|00)330([1-9]\d{8})/) { return "+33" + french.1 }
     if compact.hasPrefix("00") { return "+" + compact.dropFirst(2) }
     if country == "FR", compact.wholeMatch(of: /0[1-9]\d{8}/) != nil { return "+33" + compact.dropFirst() }
     return compact

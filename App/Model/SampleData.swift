@@ -69,7 +69,9 @@ enum SampleData {
     static func promos(_ screen: SnapshotScreen?) -> InMemoryPromoBacking {
         let backing = InMemoryPromoBacking()
         guard let screen, [.secondCode, .secondUnsure, .secondRefused, .secondSent, .secondMaxed].contains(screen) else { return backing }
-        _ = try? PromoStore.save(backing, key: PromoStore.key(account: dashboard.profile.email), code: promoCode)
+        for code in screen == .secondRefused ? [promoCode, "EXEMPLE-0001"] : [promoCode] {
+            _ = try? PromoStore.save(backing, key: PromoStore.key(account: dashboard.profile.email), code: code)
+        }
         return backing
     }
 

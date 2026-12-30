@@ -1,6 +1,7 @@
 import Foundation
 
 private let paris = TimeZone(identifier: "Europe/Paris")!
+private let notAboutTheCode = [401, 403, 408, 429]
 private let refusedMessage = "Vélo’v n’a pas accepté cette invitation. Elle reste enregistrée."
 
 private func offerOf(_ plan: JSON) -> Int { plan["periods"]?.array?.last?["offerId"]?.int ?? 0 }
@@ -51,7 +52,7 @@ extension Writes {
         let response = try await http.send(makeRequest(url, method: "POST", headers: [
             "Authorization": "Taknv1 \(auth.token)", "Identity": auth.identity, "Content-Type": "application/json"], body: body, timeout: 10))
         let reply = ErrorReply(response)
-        if (400..<500).contains(response.status), let refusal = reply.code {
+        if (400..<500).contains(response.status), !notAboutTheCode.contains(response.status), let refusal = reply.code {
             var outcome = Outcome.refusal("local.invitation.code", refusedMessage)
             outcome.detail = [refusal, reply.detail].compactMap { $0 }.joined(separator: " · ")
             return outcome

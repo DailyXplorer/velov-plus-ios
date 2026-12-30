@@ -65,11 +65,61 @@ final class SecondRiderTests: XCTestCase {
         XCTAssertEqual(harness.sent, ["points:50", "ticket:NEW"])
         XCTAssertEqual(harness.codes, ["NEW"], "a refused code stays in reserve")
         XCTAssertEqual(harness.spent, 1)
-        XCTAssertEqual(rider.pass, .code("NEW"), "the next try never pays again")
-        harness.ticket = InvitationResult(outcome: Outcome(ok: true, httpStatus: 200), converted: true)
+        XCTAssertEqual(rider.pass, .closed, "an invitation that was just paid and refused never leads to another one")
         let again = await rider.prepare(.points(50))
-        XCTAssertEqual(again, .ready)
-        XCTAssertEqual(harness.sent, ["points:50", "ticket:NEW", "ticket:NEW"])
+        XCTAssertEqual(again, .stopped)
+        XCTAssertEqual(harness.sent, ["points:50", "ticket:NEW"])
+        let reopened = await harness.rider()
+        XCTAssertEqual(reopened.pass, .code("NEW"))
+    }
+
+    func testARefusedInvitationGivesWayToTheNextOneWhicheverStepRefusedIt() async {
+        for refusal in [refused, .refusal("local.invitation.refused", "x"), .refusal("local.invitation.price", "x"), Outcome(ok: false, httpStatus: 400, code: "processes.exception")] {
+            let harness = Harness(codes: ["OLD", "GOOD"])
+            let rider = await harness.rider()
+            harness.ticket = InvitationResult(outcome: refusal, converted: false)
+            _ = await rider.prepare(.code("OLD"))
+            XCTAssertEqual(rider.pass, .code("GOOD"), refusal.code ?? "")
+            XCTAssertEqual(harness.codes, ["GOOD", "OLD"], "the refused code goes last, for the next time too")
+            harness.ticket = InvitationResult(outcome: Outcome(ok: true, httpStatus: 200), converted: true)
+            let next = await rider.prepare(.code("GOOD"))
+            XCTAssertEqual(next, .ready)
+            XCTAssertEqual(harness.sent, ["ticket:OLD", "ticket:GOOD"])
+            XCTAssertEqual(harness.codes, ["OLD"])
+        }
+    }
+
+    func testOnceEverySavedInvitationIsRefusedANewOneIsOfferedOnceAndOnlyWhenTheCodeIsToBlame() async {
+        let harness = Harness(codes: ["OLD"])
+        let rider = await harness.rider()
+        harness.ticket = InvitationResult(outcome: refused, converted: false)
+        _ = await rider.prepare(.code("OLD"))
+        XCTAssertEqual(rider.pass, .points(50), "nothing is bought before a new confirmation")
+        XCTAssertEqual(harness.sent, ["ticket:OLD"])
+        _ = await rider.prepare(.points(50))
+        XCTAssertEqual(harness.sent, ["ticket:OLD", "points:50", "ticket:NEW"])
+        XCTAssertEqual(harness.codes, ["OLD", "NEW"], "a code that was paid stays, even refused")
+        XCTAssertEqual(rider.pass, .closed)
+        XCTAssertTrue(rider.stops)
+
+        let other = Harness(codes: ["OLD"])
+        let blocked = await other.rider()
+        other.ticket = InvitationResult(outcome: .refusal("local.invitation.refused", "x"), converted: false)
+        _ = await blocked.prepare(.code("OLD"))
+        XCTAssertEqual(blocked.pass, .closed, "a refusal that does not blame the code never leads to spending points")
+    }
+
+    func testAPassingRefusalSaysNothingAboutTheInvitation() async {
+        for refusal in [Outcome(ok: false, httpStatus: 401, code: "account.unauthorized"), Outcome(ok: false, httpStatus: 403, code: "role"), Outcome(ok: false, httpStatus: 429, code: "too.many"),
+                        .refusal("local.unavailable", Messages.notSent), lost] {
+            XCTAssertNil(refusedInvitation(refusal))
+            let harness = Harness(codes: ["A", "B"])
+            let rider = await harness.rider()
+            harness.ticket = InvitationResult(outcome: refusal, converted: false)
+            _ = await rider.prepare(.code("A"))
+            XCTAssertEqual(rider.pass, .code("A"))
+            XCTAssertEqual(harness.codes, ["A", "B"])
+        }
     }
 
     func testNoPointIsSpentWhenTheReserveCannotBeWritten() async {
@@ -133,7 +183,7 @@ final class SecondRiderTests: XCTestCase {
         guard case .refused(let gone) = await rider.prepare(.code("B")) else { return XCTFail() }
         XCTAssertEqual(gone.code, "local.invitation.gone")
         XCTAssertEqual(harness.sent, ["ticket:A"])
-        XCTAssertEqual(rider.pass, .code("A"))
+        XCTAssertEqual(rider.pass, .points(50), "the refused code is not tried again")
     }
 
     func testACodeThatCouldNotBeSavedIsShownWhenItsConversionFails() async {
@@ -146,6 +196,8 @@ final class SecondRiderTests: XCTestCase {
             run: { await harness.operations.runOnce($0, meta: $1, $2) }, spent: {}))!
         guard case .blocked(let message) = await failing.prepare(.points(50)) else { return XCTFail() }
         XCTAssertTrue(message.contains("Notez votre code NEW"))
+        await failing.load()
+        XCTAssertEqual(failing.pass, .closed)
         _ = rider
     }
 

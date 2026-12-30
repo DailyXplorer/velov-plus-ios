@@ -3,6 +3,10 @@ import UIKit
 import VelovCore
 
 extension View {
+    func settles<Shown: Equatable>(_ pause: Binding<SettledPause>, shown: Shown?) -> some View {
+        onChange(of: shown) { before, _ in pause.wrappedValue.changed(from: before, at: Date()) }
+    }
+
     func announced(_ text: String) -> some View {
         onAppear { AccessibilityNotification.Announcement(text).post() }
     }
@@ -222,6 +226,7 @@ struct WriteDialog<Question: View>: View {
     @State private var notice: String?
     @State private var checking = false
     @State private var unverified = false
+    @State private var pause = SettledPause()
 
     init(title: String, key: String?, ready: Bool = true, intent: [String: String] = [:], run: @escaping () async -> Outcome,
          check: IntentCheck? = nil, done: @escaping ([String: String]) -> Void = { _ in }, restart: Restart? = nil,
@@ -259,6 +264,7 @@ struct WriteDialog<Question: View>: View {
                 PillButton("Confirmer", pending: sending, fullWidth: true) { confirm() }.disabled(!ready || key == nil)
             }
         }
+        .settles($pause, shown: uncertain ? entry?.at : nil)
         .task {
             guard model.snapshot == .contactUncertain, entry == nil else { return }
             try? await Task.sleep(for: .seconds(0.8))
@@ -267,7 +273,7 @@ struct WriteDialog<Question: View>: View {
     }
 
     private func confirm() {
-        guard let key, ready, !busy else { return }
+        guard let key, ready, !busy, !pause.holds(at: Date()) else { return }
         Haptics.confirm()
         refused = nil
         notice = nil

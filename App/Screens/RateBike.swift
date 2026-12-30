@@ -13,6 +13,7 @@ struct RateBike: View {
     @State private var checking = false
     @State private var unverified = false
     @State private var notice: String?
+    @State private var pause = SettledPause()
 
     init(trip: Trip, bikeNumber: Int, onRated: @escaping () -> Void = {}, onLater: @escaping () -> Void) {
         self.trip = trip; self.bikeNumber = bikeNumber; self.onRated = onRated; self.onLater = onLater
@@ -78,11 +79,12 @@ struct RateBike: View {
             .padding(.top, Space.cards)
         }
         .card(.mist, compact: true)
+        .settles($pause, shown: uncertain)
         .task { if model.snapshot == .tripEndedStars { stars = 4 } }
     }
 
     private func send() {
-        guard let stars, !sending else { return }
+        guard let stars, !sending, !pause.holds(at: Date()) else { return }
         Haptics.confirm()
         refused = nil
         notice = nil

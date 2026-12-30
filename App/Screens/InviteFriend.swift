@@ -18,6 +18,7 @@ struct InviteFriend: View {
     @State private var outcome: Outcome?
     @State private var verification: Verification?
     @State private var copied: String?
+    @State private var pause = SettledPause()
 
     private var operationKey: String? { model.operations.digest.map(OperationKey.invite) }
     private var operation: Operations.Entry? { operationKey.flatMap { model.operations.get($0) } }
@@ -67,6 +68,7 @@ struct InviteFriend: View {
             try? await Task.sleep(for: .seconds(2))
             withAnimation(Motion.standard) { copied = nil }
         }
+        .settles($pause, shown: uncertain == nil ? nil : verification == .notDebited)
         .sheet(isPresented: $asking, onDismiss: closed) { sheet }
     }
 
@@ -120,7 +122,7 @@ struct InviteFriend: View {
             } else if uncertain != nil {
                 PillButton("Vérifier mes points", variant: .secondary, pending: verification == .checking, fullWidth: true) { verify() }
             } else if !settled {
-                PillButton("Confirmer", pending: pending, fullWidth: true) { confirm() }.disabled(!canObtain)
+                PillButton("Confirmer", pending: pending, fullWidth: true) { if !pause.holds(at: Date()) { confirm() } }.disabled(!canObtain)
             }
         }
     }
@@ -213,7 +215,7 @@ struct InviteFriend: View {
     }
 
     private func retry() {
-        guard let operation, let operationKey, verification == .notDebited else { return }
+        guard let operation, let operationKey, verification == .notDebited, !pause.holds(at: Date()) else { return }
         let samePrice = operationCost == cost
         model.operations.clear(operationKey, held: operation)
         outcome = nil

@@ -40,7 +40,6 @@ struct BikeActionSheet: View {
     let done: (BikeAction) -> Void
     let other: (() -> Void)?
     let points: () -> Void
-    private static let settledPause = 0.8
     @Environment(AppModel.self) private var model
     @Environment(\.dismiss) private var dismiss
     @State private var refused: Outcome?
@@ -52,7 +51,7 @@ struct BikeActionSheet: View {
     @State private var release: Release?
     @State private var second: SecondRider?
     @State private var maxed = false
-    @State private var settledAt = Date.distantPast
+    @State private var pause = SettledPause()
 
     init(place: Place, bookingId: String? = nil, action: BikeAction, done: @escaping (BikeAction) -> Void = { _ in }, other: (() -> Void)? = nil, points: @escaping () -> Void) {
         self.place = place
@@ -87,6 +86,7 @@ struct BikeActionSheet: View {
     private var waiting: Bool { invited && second?.loading != false }
     private var pass: Pass? { invited ? second?.pass : nil }
     private var stopped: SecondRider? { held == nil && failure == nil && invited && second?.stops == true ? second : nil }
+    private var checkShown: String? { uncertain ? key(action) : invited ? second.flatMap { $0.unsure != nil ? "invitation" : $0.failed ? "unread" : nil } : nil }
     private var booked: Bool { model.bookings.contains { $0.bikeNumber == place.bikeNumber } }
 
     private var otherBike: (() -> Void)? { failure.map { !uncertain && !$0.allowsSameBike } == true ? other : nil }
@@ -157,7 +157,7 @@ struct BikeActionSheet: View {
                 PillButton("Confirmer", pending: sending || preparing || waiting, fullWidth: true) { send() }
             }
         }
-        .onChange(of: uncertain) { _, now in if !now { settledAt = Date() } }
+        .settles($pause, shown: checkShown)
         .onChange(of: booked, initial: true) { _, now in
             if now, held?.action == .book, held?.entry.status == .uncertain {
                 model.operations.clear(key(.book))
@@ -255,7 +255,7 @@ struct BikeActionSheet: View {
     }
 
     private func send() {
-        guard !busy, !waiting, Date().timeIntervalSince(settledAt) >= Self.settledPause else { return }
+        guard !busy, !waiting, !pause.holds(at: Date()) else { return }
         let action = action
         let key = key(action)
         let model = model

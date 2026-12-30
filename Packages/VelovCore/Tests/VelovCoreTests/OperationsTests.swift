@@ -388,6 +388,19 @@ final class OperationsTests: XCTestCase {
                          trips: [Trip(id: "t-1", isRated: rated)], ongoing: [], bookings: 0, updatedAt: date("2026-10-29T12:00:00"), warnings: [])
     }
 
+    func testATapMeantForTheCheckNeverConfirmsTheActionThatTakesItsPlace() {
+        let now = date("2026-10-29T12:00:00")
+        var pause = SettledPause()
+        XCTAssertFalse(pause.holds(at: now), "the first confirmation never waits")
+        pause.changed(from: String?.none, at: now)
+        XCTAssertFalse(pause.holds(at: now), "a check that appears holds nothing back")
+        pause.changed(from: "check", at: now)
+        XCTAssertTrue(pause.holds(at: now.addingTimeInterval(0.7)))
+        XCTAssertFalse(pause.holds(at: now.addingTimeInterval(0.81)))
+        pause.changed(from: false, at: now.addingTimeInterval(5))
+        XCTAssertTrue(pause.holds(at: now.addingTimeInterval(5.1)), "one check replaced by another button counts too")
+    }
+
     func testTheRideOnScreenStaysWhenARefreshCannotReadItAndLeavesOnceDocked() {
         let going = Trip(id: "going", status: "STARTED"), other = Trip(id: "other", status: "STARTED")
         var before = dashboard(), unread = dashboard(), foreign = dashboard()

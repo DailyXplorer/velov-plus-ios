@@ -39,6 +39,14 @@ public func settle(_ outcome: Outcome, at: Date, now: () -> Date = Date.init, ch
     }
 }
 
+public struct SettledPause: Equatable, Sendable {
+    public static let length: TimeInterval = 0.8
+    private var settledAt = Date.distantPast
+    public init() {}
+    public mutating func changed<Shown>(from before: Shown?, at now: Date) { if before != nil { settledAt = now } }
+    public func holds(at now: Date) -> Bool { now.timeIntervalSince(settledAt) < Self.length }
+}
+
 public enum Intent {
     public static func wanted(_ value: Bool) -> [String: String] { ["wanted": value ? "true" : "false"] }
     public static func wanted(_ meta: [String: String]) -> Bool? { meta["wanted"].flatMap(Bool.init) }
